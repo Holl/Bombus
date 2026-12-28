@@ -194,3 +194,117 @@ test('unseen remote source sends worker toward its assigned room', () => {
     main.loop();
     assert.deepEqual(calls,['B']);
 });
+
+test('imperial index classifies bees once without inspecting rooms', () => {
+    const room = hive('A');
+    Game.spawns.second = {room,name:'second', spawning:true};
+    room.find = () => { throw Error('unexpected scan'); };
+    let passes = 0;
+    Game.creeps = new Proxy({
+        local:{memory:{queen:'A',role:'worker'}},
+        free:{memory:{swarmName:'red'}}, lost:{memory:{queen:'X',role:'reserver'}}
+    }, {ownKeys(obj) { passes++; return Reflect.ownKeys(obj); }});
+    Memory.creeps = {dead:{},local:{}};
+    Memory.flags = {gone:{}};
+    const index = census.imperialCensus();
+    assert.equal(passes,1);
+    assert.deepEqual(index.empireObject.queens,['A']);
+    assert.deepEqual(index.spawns.A,['A','second']);
+    assert.deepEqual(index.beesByQueen.A,['local']);
+    assert.deepEqual(index.empireObject.freeBee,['free']);
+    assert.deepEqual(index.empireObject.swarmArray.red,['free']);
+    assert.deepEqual(index.empireObject.orphans,['lost']);
+    assert.deepEqual(Memory.creeps,{local:{}});
+    assert.deepEqual(Memory.flags,{});
+});
+
+test('shared remote is scanned once per tick, then unknown without vision', () => {
+    hive('A'); hive('B');
+    let scans = 0;
+    Game.rooms.R = {name:'R',find(type) {
+        if (type===FIND_SOURCES) { scans++; return [{id:'s',energy:150}]; }
+        return [];
+    }};
+    Memory.census = {queenObject:{}};
+    for (const name of ['A','B']) {
+        Memory.census.queenObject[name] = {remoteRooms:{
+            R:{sources:[{id:'s'}]}, scouted:{sources:[]}
+        }};
+        Game.creeps[name] = {id:name, memory:{queen:name,role:'remoteWorker',
+            remoteRoom:'R',source:{id:'s'}}};
+    }
+    census();
+    const hives = global.bombus.census.hives;
+    assert.equal(scans,1);
+    assert.equal(hives.A.remotes.R.observation,hives.B.remotes.R.observation);
+    assert.equal(hives.A.remotes.R.observation.sources[0].energy,150);
+    assert.deepEqual(hives.A.remotes.R.assigned,['A']);
+    assert.deepEqual(hives.B.remotes.scouted.assigned,[]);
+    assert.deepEqual(Memory.census.empireObject.remoteConflicts.R,['A','B']);
+    assert.deepEqual(Memory.census.queenObject.A.remoteRooms.R.hauledSourceObject.s,['A']);
+    Game.time++;
+    census();
+    assert.equal(scans,2);
+    delete Game.rooms.R;
+    Game.time++;
+    Memory = JSON.parse(JSON.stringify(Memory));
+    census();
+    const unseen = global.bombus.census.hives.A.remotes.R;
+    assert.equal(unseen.lastSeen,101);
+    assert.deepEqual(unseen.observation,{name:'R',visible:false});
+    assert.equal(unseen.conflict,true);
+});
+
+test('inventory stays independent of mutable queues and preserves legacy spawn state', () => {
+    const room = hive('A',250);
+    Game.spawns.second = {room,name:'second',spawning:true};
+    const find = room.find;
+    let threats = 0;
+    room.find = type => {
+        if (type === FIND_HOSTILE_CREEPS) threats++;
+        if (type === FIND_STRUCTURES) return [{id:'box',structureType:STRUCTURE_CONTAINER,
+            hits:50,hitsMax:100,store:{energy:70}}];
+        if (type === FIND_DROPPED_RESOURCES) return [{id:'drop',resourceType:'energy',amount:25}];
+        if (type === FIND_CONSTRUCTION_SITES) return [{id:'site',progress:20,progressTotal:100}];
+        return find(type);
+    };
+    Game.creeps.one = {spawning:true,room,store:{energy:50},
+        memory:{queen:'A',role:'worker',deliveryTargetID:'A',source:'Asrc'}};
+    main.loop();
+    const queen = Memory.census.queenObject.A;
+    const {home,workforce} = global.bombus.census.hives.A;
+    assert.equal(threats,1);
+    assert.deepEqual(queen.inactiveSpawns,['A']);
+    assert.deepEqual(queen.repairStructures,['box']);
+    assert.deepEqual(queen.thirstyStructures,[]);
+    assert.equal(home.demand[0].thirst,50);
+    assert.equal(home.assets[0].energy,70);
+    assert.equal(home.drops[0].energy,25);
+    assert.equal(home.sites[0].progress,20);
+    assert.equal(workforce.one.source,'Asrc');
+    assert.equal(calls.length,1);
+});
+
+test('one failed inventory isolates its Queen and preserves orders across ticks', () => {
+    const room = hive('A');
+    hive('B');
+    const find = room.find;
+    room.find = type => {
+        if (type===FIND_SOURCES) throw Error('A scan failed');
+        return find(type);
+    };
+    Memory.census = {queenObject:{A:{imperialOrder:{type:'capture',target:'R'}}}};
+    main.loop();
+    assert.match(errors.shift(),/A\/census/);
+    assert.deepEqual(Memory.census.empireObject.failedHives,['A']);
+    assert.deepEqual(Memory.census.empireObject.spawnlessRooms,[]);
+    assert.deepEqual(Object.keys(Memory.census.queenObject),['B']);
+    assert.deepEqual(calls.map(c=>c.memory.queen),['B']);
+    room.find = find;
+    Memory = JSON.parse(JSON.stringify(Memory));
+    Game.time++;
+    main.loop();
+    assert.equal(Memory.census.queenObject.A.imperialOrder.target,'R');
+    assert.deepEqual(Memory.census.deferred,{});
+    assert.deepEqual(Memory.census.empireObject.failedHives,[]);
+});
