@@ -24,7 +24,7 @@ module.exports.loop = function () {
             db.guard(name + '/defense', () => runQueen.defend(name));
         }
     }
-    if (!db.guard('census', runCensus) || Memory.census.tick !== Game.time) return;
+    if (!db.guard('census', () => runCensus(runQueen.observe)) || Memory.census.tick !== Game.time) return;
 
     db.guard('empress', runEmpress);
     for (const name in Memory.census.queenObject) {

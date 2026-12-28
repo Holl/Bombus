@@ -8,6 +8,7 @@ var noTanks = 4;
 
 var creepCreator = require('counselor.beeSpawner');
 var db = require('tools.debug');
+const census = require('counselor.census');
 var common = require('tools.commonFunctions');
 
 var runarchitect = require('counselor.architect');
@@ -42,6 +43,9 @@ module.exports = function(queenName){
     db.guard(queenName + '/architect', () => runarchitect(queenName));
 };
 module.exports.defend = defenseFunction;
+
+// All Queens share the same inventory method, before orders and actions.
+module.exports.observe = census.hiveCensus;
 
 function planSpawns(queenName, queenObj) {
     var phase = determineQueenPhase(queenName);
@@ -422,7 +426,7 @@ function determineQueenPhase(queenName){
 
 function defenseFunction(queenName){
     if (true){
-        var hostiles = Game.rooms[queenName].find(FIND_HOSTILE_CREEPS);
+        var hostiles = census.visibleHostiles(Game.rooms[queenName]);
         if(hostiles.length > 0) {
             var username = hostiles[0].owner.username;
             if (username != 'staxwell'){

@@ -87,3 +87,23 @@ An offer is available for consideration. A commitment reserves a portion of that
 - Two routes with identical output and different travel times yield different capacity estimates. A blocked destination suppresses needless hiring.
 - Moving 100 energy through three internal stores adds no income. A pledge reduces further offers exactly once. Incomplete observations cannot inflate surplus.
 - Observation mode produces the same game actions as the baseline on identical fixtures. Report its CPU and Memory overhead separately.
+
+## 1B.1 implementation and console access
+
+Defense runs first. Imperial Census indexes spawns and bees, then invokes each Queen's shared observation method before the Empress issues orders. The Queen's action pass follows those orders. The Captain reads the swarm index. Staffing and season rules are unchanged.
+
+Use these expressions in the Screeps console. Substitute a room from the first result for W10N10.
+
+```js
+Memory.census.empireObject.queens
+global.bombus.census.tick === Game.time
+global.bombus.census.hives.W10N10.home
+global.bombus.census.hives.W10N10.workforce
+global.bombus.census.hives.W10N10.remotes
+Memory.census.empireObject.remoteConflicts
+Memory.census.empireObject.failedHives
+```
+
+Treat global.bombus.census as read-only. It is rebuilt each tick and may disappear on a runtime reset. Rooms are shared by reference across Hives. Home demand is observed before delivery reservations. Existing game modules still use Memory.census.queenObject for mutable queues and strategy. A failed Hive is omitted from that tick's action pass. Its previous record is held in Memory.census.deferred for recovery.
+
+Each remote entry contains an observation, lastSeen, assigned bee names and a conflict flag. A scouted room can have no assigned bees. Assignments come from living remote workers, miners and reservers. They establish neither profitability nor a permanent claim. A room assigned to multiple Queens or already owned by the empire is flagged for review. Conflicts do not automatically change orders. Unseen rooms have visible set to false and no live stock readings. A null lastSeen means this inventory has no recorded sighting.
