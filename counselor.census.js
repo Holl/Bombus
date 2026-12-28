@@ -12,7 +12,13 @@ module.exports = function(){
 
     // We'll start with declaring these variables:
 
-	var censusObject = {};
+	var previous = Memory.census || {};
+    var oldQueens = previous.queenObject || {};
+    var oldEmpire = previous.empireObject || {};
+    var ownedRooms = Object.keys(Game.rooms).filter(name => {
+        var controller = Game.rooms[name].controller;
+        return controller && controller.my;
+    });
 
     var queenObject = {};
     var empireObject = {};
@@ -38,39 +44,16 @@ module.exports = function(){
 
             // We need to find the sources in the room:
 
-            var localSources =[];
-            for (var i=0; i < Game.spawns[spawn].room.find(FIND_SOURCES).length;  i++){
-                localSources.push(Game.spawns[spawn].room.find(FIND_SOURCES)[i].id);
-            }
+            var localSources = Game.rooms[name].find(FIND_SOURCES).map(source => source.id);
 
             // We need to find all the strucutres in the room:
 
             var spawnObjArray = Game.spawns[spawn].room.find(FIND_MY_SPAWNS);
-            var energyStructuers = Game.spawns[spawn].room.find(FIND_STRUCTURES, {
-                filter: (structure) => {
-                    return (structure.structureType == STRUCTURE_SPAWN || 
-                        structure.structureType == STRUCTURE_STORAGE || 
-                        structure.structureType == STRUCTURE_TOWER ||
-                        structure.structureType == STRUCTURE_EXTENSION);
-                }
-            });
-
-            // "Thirst" is a concept used to sort all the buildings
-            // in terms of how much energy they need.  The thirst array
-            // we're building here is simply all the buildings which require energy
-            // and have none.
-
             var thirstyStructuers = [];
-            for (var structureIndex in energyStructuers){
-                var struct = energyStructuers[structureIndex];
-                if(struct['store']["energy"]<struct['energyCapacity']){
-
-                    // If energy is below max, then the building is indeed "thirsty":
-
-                    var howThirsty = struct['energyCapacity'] - struct['store']["energy"];
-                    var obj = {"name": struct.name, "id": struct.id, "thirst":howThirsty}
-                    thirstyStructuers.push(obj);
-                }
+            for (const structure of Game.rooms[name].find(FIND_MY_STRUCTURES)) {
+                if (![STRUCTURE_SPAWN, STRUCTURE_EXTENSION, STRUCTURE_TOWER].includes(structure.structureType)) continue;
+                const thirst = structure.store.getFreeCapacity(RESOURCE_ENERGY);
+                if (thirst > 0) thirstyStructuers.push({name: structure.name, id: structure.id, thirst});
             }
             var constructionSites = Game.spawns[spawn].room.find(FIND_CONSTRUCTION_SITES);
             var connstructionSitesIdArray = common.reutrnIDsFromArray(constructionSites);
@@ -81,7 +64,7 @@ module.exports = function(){
 
             repairArray.sort((a, b) => a.hits - b.hits);
 
-            for (index in repairArray){
+            for (var index in repairArray){
                 if(repairArray[index].structureType == STRUCTURE_ROAD){
                     if (repairArray[index].hits > repairArray[index].hitsMax * .6){
                         repairArray.splice(index, 1);
@@ -101,26 +84,9 @@ module.exports = function(){
                 }
             };
 
-            var storageArray = Game.spawns[spawn].room.find(FIND_STRUCTURES, {
-                filter: (structure) => {
-                    return (
-                        structure.structureType == STRUCTURE_STORAGE);
-                }
-            });
-
-            var storageBool = false;
-
-            if (storageArray.length > 0){
-                storageBool = storageArray[0].id;
-            }
-            var oldLevel = 1;
-            if (Memory.census){
-                if (Memory.census.queenObject[name]){
-                    if(Memory.census.queenObject[name].level){
-                        oldLevel = Memory.census.queenObject[name].level;
-                    }
-                }
-            }
+            var storageBool = Game.rooms[name].storage ? Game.rooms[name].storage.id : false;
+            var prior = oldQueens[name] || {};
+            var oldLevel = prior.level || 1;
             var level = Game.spawns[spawn].room.controller.level;
             var levelUpBool = 0;
             if (oldLevel != level){
@@ -135,33 +101,17 @@ module.exports = function(){
                     hostilePower += getUnitPower(hostileCreeps[i]);
                 }
             }
+            // Keep strategic decisions, rebuild assignments from this tick's bees.
             var remoteRooms = {};
-            var potentialTerritory = [];
-            var territoryObject = {};
-            var imperialOrder = {type: "none"};
-            if (Memory.census){
-                if (Memory.census.queenObject[name] && Memory.census.queenObject[name].imperialOrder){
-                    if (Object.keys(Memory.census.queenObject[name].imperialOrder).length === 0){
-                        var imperialOrder = {type: "none"};
-                    }
-                    else if (Memory.census.queenObject[name].imperialOrder){
-                        imperialOrder = Memory.census.queenObject[name].imperialOrder;
-                    }
-                    if(Memory.census.queenObject[name].remoteRooms){
-                        remoteRooms = Memory.census.queenObject[name].remoteRooms;
-                        for (var room in remoteRooms){
-                            remoteRooms[room].hauledSourceObject = {};
-                            remoteRooms[room].harvestedSources = [];
-                        }
-                    }
-                    if (Memory.census.queenObject[name].potentialTerritory){
-                        potentialTerritory = Memory.census.queenObject[name].potentialTerritory;
-                    }
-                    if (Memory.census.queenObject[name].territoryObject){
-                        territoryObject = Memory.census.queenObject[name].territoryObject;
-                    }
-                }
-            }      
+            for (var room in prior.remoteRooms) {
+                remoteRooms[room] = Object.assign({}, prior.remoteRooms[room], {
+                    hauledSourceObject: {}, harvestedSources: [], reserverBee: false
+                });
+            }
+            var potentialTerritory = prior.potentialTerritory || [];
+            var territoryObject = prior.territoryObject || {};
+            var imperialOrder = prior.imperialOrder && prior.imperialOrder.type
+                ? prior.imperialOrder : {type: "none"};
             // And add it to the object:
 			queenObject[name] = {
                 "imperialOrder": imperialOrder,
@@ -177,6 +127,8 @@ module.exports = function(){
                 "repairStructures" : reapirIDArray,
                 "bees":{},
                 "level": level,
+                "levelSince": prior.level === level && prior.levelSince || Game.time,
+                "storedEnergy": storageBool ? Game.rooms[name].storage.store.energy : 0,
                 "levelUpBool": levelUpBool,
                 "hostilePower": hostilePower,
                 "storage": storageBool,
@@ -203,8 +155,7 @@ module.exports = function(){
         }
     }
 
-    var harvestedSourcesArray = [];
-    var swarmArray = [];
+    var swarmArray = {};
 
 	for (var creep in Game.creeps){
         var bee = Game.creeps[creep];
@@ -213,62 +164,34 @@ module.exports = function(){
 
         
         
-        // So if the Bee has a queen...
-		if (beesQueen){
-            // And if the Bee's Queen IS a Queen...
-            if (queenObject[beesQueen]){
-                // And if the Bee's Queen has an array called 'Bees'...
-                if (queenObject[beesQueen]['bees']){
-                    // And if, within the object bees, there is an array with the key of the bee's role...
-                    if (queenObject[beesQueen]['bees'][beesRole]){
-                        // We push our bee to a 'bees' object with role as the key.
-                        queenObject[beesQueen]['bees'][beesRole].push(creep);
-                    }
-                    else{
-                        // If the array doesn't exist yet then let's build it,
-                        // Rather than pushing to it.
-                        queenObject[beesQueen]['bees'][beesRole] = [creep];
-                    }
+        if (beesQueen){
+            var home = queenObject[beesQueen];
+            if (!home) {
+                // Only adopt bees already in a surviving hive with local work.
+                var local = bee.room && queenObject[bee.room.name];
+                if (!local || bee.memory.swarmName ||
+                    !['starter', 'worker', 'harvester', 'carpenter', 'upgrader'].includes(beesRole)) {
+                    deadQueenBees.push(creep);
+                    continue;
                 }
-                else{
-                    // In this case, the Bee's Queen in queenObject has no bee object, 
-                    // and needs to be made.
-
-                    // This REALLY shouldn't happen given the definition of the bees
-                    // within the previous loop.
-                    var beesArray = [];
-                    beesArray.push(creep);
-                    queenObject[beesQueen]['bees'] = beesArray;
+                home = local;
+                beesQueen = bee.memory.queen = bee.room.name;
+                if (beesRole === 'worker' || beesRole === 'harvester') {
+                    bee.memory.source = home.localSources[0];
+                }
+                for (var key of ['pickupID', 'deliveryTargetID', 'constructionId', 'repairTarget', 'container']) {
+                    delete bee.memory[key];
                 }
             }
-            else{
+            if (!home.bees[beesRole]) home.bees[beesRole] = [];
+            home.bees[beesRole].push(creep);
 
-                // This bee has a queen that does not exist!
-                // Most likely this means the queen has been killed! 
-                // The empress should rally a response to
-                //          recapture or something.
-
-
-                deadQueenBees.push(creep);
-            }
-
-            // Here is a key conecpt when it comes to thirst-
-            // if a bee is delivering enough energy to a thirsty building,
-            // then we no longer need to worry about it.
-
-            if (bee.memory.deliveryTargetID){
-                if (Memory['census']['queenObject'][beesQueen]['thirstyStructures']){
-                    var queenThirstyStructures = Memory['census']['queenObject'][beesQueen]['thirstyStructures'];
-                    for (var struct in queenThirstyStructures){
-                        if (queenThirstyStructures[struct]['id'] == bee.memory.deliveryTargetID){
-                            if (queenThirstyStructures[struct]['thirst'] < bee['carry']['energy']){
-                                Memory['census']['queenObject'][beesQueen]['thirstyStructures'].splice(struct,1);
-                            }
-                            else{
-                                Memory['census']['queenObject'][beesQueen]['thirstyStructures'][struct]['thirst'] = queenThirstyStructures[struct]['thirst'] - bee['carry']['energy'];
-                            }
-                        }
-                    }
+            if (bee.memory.deliveryTargetID && bee.store.energy) {
+                var needs = home.thirstyStructures;
+                var idx = needs.findIndex(item => item.id === bee.memory.deliveryTargetID);
+                if (idx >= 0) {
+                    needs[idx].thirst -= bee.store.energy;
+                    if (needs[idx].thirst <= 0) needs.splice(idx, 1);
                 }
             }
             if (bee.memory.source){
@@ -290,40 +213,17 @@ module.exports = function(){
                         }
                     }
                 }
-                if (beesRole == "remoteHarvester" || beesRole == "remoteWorker"){
-                    for (var room in remoteRooms){
-                        var remoteSources = remoteRooms[room].sources;
-                        
-                        for (var source in remoteSources){
-                            if (remoteSources[source].id == bee.memory.source.id){
-                                if (beesRole == "remoteHarvester"){
-                                    if (queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].harvestedSources){
-                                        queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].harvestedSources.push(bee.memory.source.id);
-                                    }
-                                    else{
-                                        queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].harvestedSources = [bee.memory.source.id];
-                                    }
-                                }
-                                else if (beesRole == "remoteWorker"){
-                                    var hauledSourceObject = queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].hauledSourceObject;
-                                    if(hauledSourceObject == undefined){
-                                        queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].hauledSourceObject = {};
-                                        queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].hauledSourceObject[remoteSources[source].id] = [bee.id];
-                                    }
-                                    else if (!hauledSourceObject[remoteSources[source].id]){
-                                        queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].hauledSourceObject[remoteSources[source].id] = [bee.id];
-                                    }
-                                    else{
-                                        queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].hauledSourceObject[remoteSources[source].id].push(bee.id)
-                                    }
-                                }
-
-                            }
-                        }
+                const remote = remoteRooms[bee.memory.remoteRoom];
+                const id = bee.memory.source.id;
+                if (remote && id && Array.isArray(remote.sources) && remote.sources.some(source => source && source.id === id)) {
+                    if (beesRole === 'remoteHarvester') remote.harvestedSources.push(id);
+                    if (beesRole === 'remoteWorker') {
+                        if (!remote.hauledSourceObject[id]) remote.hauledSourceObject[id] = [];
+                        remote.hauledSourceObject[id].push(bee.id);
                     }
                 }
             }
-            if (beesRole == "reserver"){
+            if (beesRole == "reserver" && home.remoteRooms[bee.memory.remoteRoom]){
                 queenObject[beesQueen].remoteRooms[bee.memory.remoteRoom].reserverBee = true;
             }
             
@@ -350,32 +250,16 @@ module.exports = function(){
 
     // Build and return this object so the empress and queens can take a look.
 
-    if (Memory['census']['empireObject']['warTargets']){
-        empireObject['warTargets'] = Memory['census']['empireObject']['warTargets'];
-    }
-    else{
-        empireObject['warTargets'] = {};
-    }
-    if (Memory['census']['empireObject']['liveAttacks']){
-        empireObject['liveAttacks'] = Memory['census']['empireObject']['liveAttacks'];
-    }
-    else{
-        empireObject['liveAttacks'] = [];
-    }
-    if (Memory['census']['empireObject']['dangerousRooms']){
-        empireObject['dangerousRooms'] = Memory['census']['empireObject']['dangerousRooms'];
-    }
-    else{
-        empireObject['dangerousRooms'] = [];
-    }
-
-    empireObject['gcl'] = Game.gcl;
-    empireObject['freeBee'] = freeBeeArray;
-    empireObject['swarmArray'] = swarmArray;
-
-    censusObject = {empireObject, queenObject};
-
-    Memory['census'] = censusObject;
+    empireObject.warTargets = oldEmpire.warTargets || {};
+    empireObject.liveAttacks = Array.isArray(oldEmpire.liveAttacks) ? oldEmpire.liveAttacks : [];
+    empireObject.dangerousRooms = oldEmpire.dangerousRooms || [];
+    empireObject.gcl = Game.gcl;
+    empireObject.ownedRooms = ownedRooms;
+    empireObject.spawnlessRooms = ownedRooms.filter(name => !queenObject[name]);
+    empireObject.orphans = deadQueenBees;
+    empireObject.freeBee = freeBeeArray;
+    empireObject.swarmArray = swarmArray;
+    Memory.census = {version: 1, tick: Game.time, empireObject, queenObject};
 }
 
 function getUnitPower(creep){

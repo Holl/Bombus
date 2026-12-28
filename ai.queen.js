@@ -12,21 +12,21 @@ var common = require('tools.commonFunctions');
 
 var runarchitect = require('counselor.architect');
 
-var starterFunction = require('bee.starter');
-var harvesterFunction = require('bee.harvester');
-var workerFunction = require('bee.worker');
-var carpenterFunction = require('bee.carpenter');
-var upgraderFunction = require('bee.upgrader');
-var scoutFunction = require('bee.scout');
-var remoteHarvesterFunction = require('bee.remoteHarvester');
-var remoteWorkerFunction = require('bee.remoteWorker');
-var reserverFunction = require('bee.reserver');
-var collectorFunction = require('bee.collector');
-var droneFunction = require('bee.drone');
-var captorFunction = require('bee.captor');
-var captorWorkerFunction = require('bee.captorWorker')
-
-
+const roles = {
+    starter: require('bee.starter'),
+    harvester: require('bee.harvester'),
+    worker: require('bee.worker'),
+    carpenter: require('bee.carpenter'),
+    upgrader: require('bee.upgrader'),
+    scout: require('bee.scout'),
+    remoteHarvester: require('bee.remoteHarvester'),
+    remoteWorker: require('bee.remoteWorker'),
+    reserver: require('bee.reserver'),
+    collector: require('bee.collector'),
+    drone: require('bee.drone'),
+    captor: require('bee.captor'),
+    captorBuilder: require('bee.captorWorker')
+};
 
 module.exports = function(queenName){
     db.vLog("~~~~~~~~| Queen:" + queenName + " |~~~~~~~~");
@@ -34,19 +34,37 @@ module.exports = function(queenName){
     db.vLog("Level "+queenObj['level']+".")
     db.vLog("Hostile power is currently " + queenObj['hostilePower'] +".");
     db.vLog("Currently "+queenObj["energyNow"]+" out of a possible "+queenObj["energyMax"]+ " energy.")
-    var phase = determineQueenPhase(queenName);
-    db.vLog("Current phase is " + phase);
-    var inactiveSpawns = Memory.census.queenObject[queenName].inactiveSpawns;
-    var energyMax = Memory.census.queenObject[queenName].energyMax;
-
-    var order = Memory.census.queenObject[queenName].imperialOrder.type;
-    if (order){
-        db.vLog("Imperial Order type "+ order);
+    db.guard(queenName + '/spawn', () => planSpawns(queenName, queenObj));
+    for (const role in roles) {
+        if (!queenObj.bees[role]) continue;
+        db.guard(queenName + '/' + role, () => roles[role](queenName, queenObj));
     }
-    
+    db.guard(queenName + '/architect', () => runarchitect(queenName));
+};
+module.exports.defend = defenseFunction;
+
+function planSpawns(queenName, queenObj) {
+    var phase = determineQueenPhase(queenName);
+    queenObj.phase = phase;
+    var inactiveSpawns = queenObj.inactiveSpawns;
+    var energyMax = queenObj.energyMax;
+    var order = queenObj.imperialOrder.type;
+    var bees = queenObj.bees;
+    var supplied = queenObj.harvestedSources.some(id => queenObj.hauledSourceObject[id]);
+    var stocked = queenObj.storage && Game.getObjectById(queenObj.storage).store.energy > 0;
+    queenObj.recovering = !(supplied && (!queenObj.storage || bees.drone)) &&
+        !(stocked && bees.drone);
+    if (queenObj.recovering && !bees.starter) {
+        // Reserve 200 energy for a self-sufficient starter, even with idle specialists.
+        if (inactiveSpawns.length && queenObj.energyNow >= 200) {
+            creepCreator(inactiveSpawns[0], 'starter', 1, queenName);
+        }
+        return;
+    }
+
     if(inactiveSpawns.length > 0){
 
-        var beeLevel = calculateLevel(energyMax, queenName);
+        var beeLevel = queenObj.recovering ? 1 : calculateLevel(energyMax, queenName);
         db.vLog("Bee level is " + beeLevel);
 
         var spawnCheck = false;
@@ -57,6 +75,9 @@ module.exports = function(queenName){
             }
         }
         spawnCheck = normalEconomySpawning(queenName, beeLevel, phase);
+        // Save for an essential body instead of spending on discretionary roles.
+        if (queenObj.recovering || (queenObj.spawnResult &&
+            queenObj.spawnResult.code === ERR_NOT_ENOUGH_ENERGY)) return;
         if (!spawnCheck && imperialAttack){
             spawnCheck = imperialAttackSpawning(queenName, beeLevel, phase);
         }
@@ -72,90 +93,33 @@ module.exports = function(queenName){
         if (!spawnCheck && phase == "summer"){
             spawnCheck  = remoteEconomySpawning(queenName, beeLevel, phase);
         }
-        if (!spawnCheck){
-            db.vLog("All needed bees have been spawned.")
-        }
+
     }
     else{
         db.vLog("There are no inactive spawns.")
     }
 
-    starterFunction(queenName, Memory.census.queenObject[queenName]);
-    harvesterFunction(queenName, Memory.census.queenObject[queenName]);
-    workerFunction(queenName, Memory.census.queenObject[queenName]);
-    carpenterFunction(queenName, Memory.census.queenObject[queenName]);
-    upgraderFunction(queenName, Memory.census.queenObject[queenName]);
-    scoutFunction(queenName, Memory.census.queenObject[queenName]);
-    remoteHarvesterFunction(queenName, Memory.census.queenObject[queenName]);
-    remoteWorkerFunction(queenName, Memory.census.queenObject[queenName]);
-    reserverFunction(queenName);
-    collectorFunction(queenName, Memory.census.queenObject[queenName]);
-    droneFunction(queenName, Memory.census.queenObject[queenName]);
-    captorFunction(queenName, Memory.census.queenObject[queenName]);
-    captorWorkerFunction(queenName, Memory.census.queenObject[queenName]);
-  
-    runarchitect(queenName);
-
-    if (Memory.census.queenObject[queenName].hostilePower >= 0){
-        defenseFunction(queenName);
-    }
-    
 }
 
 function normalEconomySpawning(queenName, beeLevel, phase){
 
     var queenObject = Memory.census.queenObject[queenName];
     var bees = queenObject.bees;
-    var energyNow = queenObject.energyNow;
-    var localSources = queenObject.localSources;
-    var inactiveSpawns = queenObject.inactiveSpawns;
-
-    if (_.isEmpty(bees)){
-        // This runs only if we have 0 bees anywhere.
-        if (beeLevel == 1 || energyNow < 500){
-            // This will run if our creep level is 1, meaning that we're probably starting off
-            // or things are really bad.
-            creepCreator(inactiveSpawns[0], "starter", 1, queenName);
-            return true;
-        }
-        else{
-            // If our Bee Level isn't 1, then our structures are OK- just we have no creeps,
-            // and we should probably try to spin something larger up.
-
-            // TODO: Write some more normal functionality for this edgecase.
-            return true;
-        }
-    }
-
-    // So from the Herald's queen object, get the array of 
-    // bees that exist with harvester and hauler tasks.
-
+    var inactiveSpawn = queenObject.inactiveSpawns[0];
     var droneArray = bees.drone;
     var upgraderArray = bees.upgrader;
 
-    var harvestedSourceArray=[];
-    var hauledSourceObject={};
-    var shippedSourceObject={};
-
-    hauledSourceObject = Memory.census.queenObject[queenName].hauledSourceObject;
-
+    var hauledSourceObject = queenObject.hauledSourceObject;
     var storage = queenObject.storage;
-
-    // So what isn't being mined?  unharvestSourceArray is an array of the leftover,
-    // unmined sources.
     var localSources = queenObject.localSources;
-    var harvestedSourceArray = queenObject.harvestedSources;
-    var unharvestedSourceArray = _.difference(localSources, harvestedSourceArray);
-
-    var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
+    var unharvestedSourceArray = localSources.filter(id => !queenObject.harvestedSources.includes(id));
 
     if (storage && droneArray == undefined){
-        creepCreator(inactiveSpawn, 
-            'drone', 
+        return creepCreator(inactiveSpawn,
+            'drone',
             1,
             queenName
         );
-        return true;
     }
     // Which should give us everyting we need.
     // So, for all our local sources:
@@ -165,41 +129,22 @@ function normalEconomySpawning(queenName, beeLevel, phase){
             // Create a harvester bee and set it loose on the source.
             // Return cuz we're done.
             var container = common.findContainerIDFromSource(localSources[source]);
-            
-            if (container){
-                creepCreator(inactiveSpawn, 
-                                'harvester', 
-                                beeLevel,
-                                queenName,
-                                {'source':localSources[source],
-                                'pickupID': container.id,
-                                'container': 1
-                                }
-                            );
-                return true;
-            }
-            else{
-                 creepCreator(inactiveSpawn, 
-                                'harvester', 
-                                beeLevel,
-                                queenName,
-                                {'source':localSources[source]}
-                            );
-                return true;
-            }
+
+            var assignment = {source: localSources[source]};
+            if (container) assignment.pickupID = container;
+            return creepCreator(inactiveSpawn, 'harvester', beeLevel, queenName, assignment);
         }
         // If we HAVE a real storage, we can be more specialized, and therefore, CPU efficent.
         // else if (storage) was here, but this all seems crazy.
         else if (storage){
             if(!hauledSourceObject[localSources[source]] || hauledSourceObject[localSources[source]].length < noCollector){
-                creepCreator(inactiveSpawn, 
-                                    'collector', 
+                return creepCreator(inactiveSpawn,
+                                    'collector',
                                     beeLevel,
                                     queenName,
                                     {'source':localSources[source],
                                     'storage': storage}
                                 );
-                return true;
             }
         }
         // If not, haulers do basically everything.
@@ -207,13 +152,12 @@ function normalEconomySpawning(queenName, beeLevel, phase){
             // Otherwise, if hauledSourceObject doesn't have a value withe the key
             // of source, we know that source doesn't have haulers.
             // If it does, but he count is below our const, we still need more.
-            creepCreator(inactiveSpawn, 
+            return creepCreator(inactiveSpawn,
                 'worker',
-                beeLevel, 
+                beeLevel,
                 queenName,
                 {'source':localSources[source]}
             );
-            return true;
         }
     }
     noUpgraders = 1;
@@ -230,42 +174,38 @@ function normalEconomySpawning(queenName, beeLevel, phase){
         }
     }
     if (upgraderArray == undefined){
-        creepCreator(inactiveSpawn, 
-                            'upgrader', 
+        return creepCreator(inactiveSpawn,
+                            'upgrader',
                             1,
                             queenName
                         );
-        return true;
     }
     if (droneArray == undefined && queenObject["energyNow"] < 301 && storage){
-        creepCreator(inactiveSpawn, 
-                            'drone', 
+        return creepCreator(inactiveSpawn,
+                            'drone',
                             1,
                             queenName
                         );
-        return true;
     }
     else if ((droneArray == undefined || droneArray.length < noDrones) && storage){
-        creepCreator(inactiveSpawn, 
-                            'drone', 
+        return creepCreator(inactiveSpawn,
+                            'drone',
                             beeLevel,
                             queenName
                         );
-        return true;   
     }
     else if (upgraderArray.length < noUpgraders){
-        creepCreator(inactiveSpawn, 
-                            'upgrader', 
+        return creepCreator(inactiveSpawn,
+                            'upgrader',
                             beeLevel,
                             queenName
                         );
-        return true;
     }
     return false;
 };
 
 function maintenanceSpawning(queenName, beeLevel, phase){
-    
+
     var carpenterArray = Memory.census.queenObject[queenName].bees.carpenter;
     var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
     var level = Memory.census.queenObject[queenName].level;
@@ -273,15 +213,14 @@ function maintenanceSpawning(queenName, beeLevel, phase){
     if (phase == "summer"){
         noCarpenters++;
     }
-    
+
     if (level > 1){
         if (carpenterArray && carpenterArray.length < noCarpenters || (!carpenterArray && noCarpenters > 0)){
-            creepCreator(           inactiveSpawn, 
-                                    'carpenter', 
+            return creepCreator(           inactiveSpawn,
+                                    'carpenter',
                                     beeLevel,
                                     queenName
                                 );
-            return true;
         }
     }
     return false;
@@ -296,8 +235,8 @@ function imperialAttackSpawning(queenName, beeLevel, phase){
             var swarmBees = deckBees[swarm].swarmBees;
             if (swarmBees[0]){
                 var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-                var created = creepCreator(           inactiveSpawn, 
-                                        deckBees[swarm].swarmBees[0], 
+                var created = creepCreator(           inactiveSpawn,
+                                        deckBees[swarm].swarmBees[0],
                                         beeLevel,
                                         queenName,
                                         {
@@ -306,9 +245,9 @@ function imperialAttackSpawning(queenName, beeLevel, phase){
                                         }
                 );
                 if (created){
-                    Memory.census.empireObject.liveAttacks[0].beesOnDeck[swarm].swarmBees.shift();
+                    swarmBees.shift();
                 }
-                return true;
+                return created;
             }
         }
     }
@@ -321,15 +260,14 @@ function scoutSpawning(queenName, beeLevel, phase){
     if (Memory.census.queenObject[queenName].imperialOrder.type == "expand"){
         var noScouts = 1;
         if (scoutArray && scoutArray.length < noScouts || (!scoutArray && noScouts > 0)){
-            
-            creepCreator(           inactiveSpawn, 
-                                    'scout', 
+
+            return creepCreator(           inactiveSpawn,
+                                    'scout',
                                     beeLevel,
                                     queenName,
                                     {'mission':'expand'}
                                 );
-            return true;
-            
+
         }
     }
     return false;
@@ -353,8 +291,8 @@ function scoutSpawning(queenName, beeLevel, phase){
 
     // if (incompleteBool){
     //     if (scoutArray && scoutArray.length < noScouts || (!scoutArray && noScouts > 0)){
-    //         creepCreator(           inactiveSpawn, 
-    //                                 'scout', 
+    //         creepCreator(           inactiveSpawn,
+    //                                 'scout',
     //                                 1,
     //                                 queenName,
     //                                 {'mission':'remote'}
@@ -372,24 +310,22 @@ function captureSpawning(queenName, beeLevel, phase){
     var captureArray = Memory.census.queenObject[queenName].bees.captor;
     var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
     if(typeof captureArray == 'undefined'){
-        creepCreator(inactiveSpawn, 
-                                    'captor', 
+        return creepCreator(inactiveSpawn,
+                                    'captor',
                                     beeLevel,
                                     queenName,
                                     {'targetRoom':target}
                                 );
-        return true;
     }
     var captorBuilderArray = Memory.census.queenObject[queenName].bees.captorBuilder;
     if (typeof captorBuilderArray == 'undefined' ||
     captorBuilderArray.length < 4){
-        creepCreator(inactiveSpawn, 
-                                    'captorBuilder', 
+        return creepCreator(inactiveSpawn,
+                                    'captorBuilder',
                                     beeLevel,
                                     queenName,
                                     {'targetRoom':target}
                                 );
-        return true;
     }
 }
 
@@ -408,42 +344,39 @@ function remoteEconomySpawning(queenName, beeLevel, phase){
                 }
                 for (var source in sources){
                     if (!harvestedSourceArray || !harvestedSourceArray.includes(sources[source].id)){
-                        creepCreator(inactiveSpawn, 
-                            'remoteHarvester', 
+                        return creepCreator(inactiveSpawn,
+                            'remoteHarvester',
                             beeLevel,
                             queenName,
                             {'source':sources[source],
                             'remoteRoom': room
                             }
                         );
-                        return true;
                     }
                     else if (!hauledSourceObject[sources[source].id] || hauledSourceObject[sources[source].id].length < noHaulers){
-                        creepCreator(inactiveSpawn, 
-                            'remoteWorker', 
+                        return creepCreator(inactiveSpawn,
+                            'remoteWorker',
                             beeLevel,
                             queenName,
                             {'source':sources[source],
                             'remoteRoom': room
                             }
                         );
-                        return true;
                     }
                 }
             }
             else {
-                creepCreator(inactiveSpawn, 
-                    'reserver', 
+                return creepCreator(inactiveSpawn,
+                    'reserver',
                     beeLevel,
                     queenName,
                     {'remoteRoom': room}
                 );
-                return true;
             }
         }
     }
     return false;
-} 
+}
 
 // A simple check, based on our max energy storage, on how advanced we want our creeps to be.
 function calculateLevel(energyMax, queenName){
@@ -470,9 +403,9 @@ function determineQueenPhase(queenName){
     var storage = Memory.census.queenObject[queenName].storage;
 
     // If we're below level 4, or we don't have a storage,
-    // we're still in a growth phase and we should consider it 
+    // we're still in a growth phase and we should consider it
     // "Spring".
-    var storEng = 0;  
+    var storEng = 0;
     if (storage){
         storEng = Game.getObjectById(storage).store.energy
     }
@@ -491,10 +424,10 @@ function defenseFunction(queenName){
     if (true){
         var hostiles = Game.rooms[queenName].find(FIND_HOSTILE_CREEPS);
         if(hostiles.length > 0) {
-            var username = hostiles[0].owner.username; 
-            if (username != 'staxwell'){ 
+            var username = hostiles[0].owner.username;
+            if (username != 'staxwell'){
                 // Game.notify(`User ${username} spotted in room ${queenName}`);
-            } 
+            }
             if (username != 'staxwell' && username != 'Huggable_Shark'){
                 var towers = Game.rooms[queenName].find(
                     FIND_MY_STRUCTURES, {filter: {structureType: STRUCTURE_TOWER}});

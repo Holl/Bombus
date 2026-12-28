@@ -4,58 +4,93 @@ var common = require('tools.commonFunctions');
 module.exports = {
 	starterMining(beeName){
         var bee = Game.creeps[beeName];
-        if (Memory.census){
-            var source = Game.getObjectById(Memory.census.queenObject[bee.memory.queen].localSources[0]);
-            if(bee.carry.energy < bee.carryCapacity) {
-                if(bee.harvest(source) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(source);
-                }
-                else(bee.harvest(source));
-            }
-            else{
-                var targets = bee.room.find(FIND_STRUCTURES, {
-                    filter: (structure) => {
-                        return ((structure.structureType == STRUCTURE_SPAWN ||
-                            structure.structureType == STRUCTURE_EXTENSION)&&
-                        (structure.energy < structure.energyCapacity || 
-                            structure.store < structure.storeCapacity))
-                    }
-                });
-                if(targets.length > 0) {
-                    if(bee.transfer(targets[0], RESOURCE_ENERGY) == ERR_NOT_IN_RANGE) {
-                        bee.moveTo(targets[0]);
-                    }
-                }
-            }
+        if (bee.spawning) return;
+        if (bee.store.getFreeCapacity(RESOURCE_ENERGY)) {
+            const sources = bee.room.find(FIND_SOURCES_ACTIVE);
+            const source = bee.pos.findClosestByRange(sources);
+            if (source && bee.harvest(source) === ERR_NOT_IN_RANGE) bee.moveTo(source);
+        } else {
+            const target = bee.pos.findClosestByRange(FIND_MY_STRUCTURES, {
+                filter: s => (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION)
+                    && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
+            });
+            if (target && bee.transfer(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(target);
+            if (!target) common.upgradeController(bee);
         }
-
 	},
 	upgradeController(bee){
 	    if(bee.upgradeController(bee.room.controller, {maxRooms: 1}) == ERR_NOT_IN_RANGE) {
 	        bee.moveTo(bee.room.controller, {maxRooms: 1});
 	    }
 	},
-    mineSource(bee, source){
-        if(bee.harvest(source) == ERR_NOT_IN_RANGE || bee.harvest(source) == ERR_BUSY) {
-            if (bee.memory.pickupID){
-                var container = Game.getObjectById(bee.memory.pickupID);
-                bee.moveTo(container);
-            }
-            else{
-                bee.memory.pickupID = common.findContainerIDFromSource(source.id);
-                bee.moveTo(source);
-            }
-            
-        }
-        else{
-            var container = Game.getObjectById(bee.memory.pickupID);
-            bee.moveTo(container);
-            bee.harvest(source);
-            if(!bee.memory.container){
+    mineSource(bee, source) {
+        if (!source || bee.spawning) return;
+        const id = common.findContainerIDFromSource(source.id);
+        const target = id && Game.getObjectById(id);
+        if (target) {
+            bee.memory.pickupID = target.id;
+            if (!bee.pos.isEqualTo(target.pos)) bee.moveTo(target, {range: 0});
+        } else {
+            delete bee.memory.pickupID;
+            if (!bee.pos.isNearTo(source)) bee.moveTo(source);
+            else if (!bee.memory.retryContainer || Game.time >= bee.memory.retryContainer) {
                 bee.room.createConstructionSite(bee.pos.x, bee.pos.y, STRUCTURE_CONTAINER);
-                bee.memory.container = 1;
+                bee.memory.retryContainer = Game.time + 10;
             }
         }
+        bee.harvest(source);
+    },
+    collectEnergy(bee, source) {
+        if (!source) return;
+        let container = bee.memory.pickupID && Game.getObjectById(bee.memory.pickupID);
+        if (!container || container.structureType !== STRUCTURE_CONTAINER ||
+            !container.store || !container.pos.isNearTo(source) || !container.store.energy) {
+            delete bee.memory.pickupID;
+            container = source.pos.findInRange(FIND_STRUCTURES, 1, {
+                filter: s => s.structureType === STRUCTURE_CONTAINER && s.store.energy > 0
+            })[0];
+        }
+        if (container) {
+            bee.memory.pickupID = container.id;
+            if (bee.withdraw(container, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(container);
+            return;
+        }
+        const drop = source.pos.findInRange(FIND_DROPPED_RESOURCES, 1, {
+            filter: r => r.resourceType === RESOURCE_ENERGY && r.amount > 0
+        })[0];
+        if (drop && bee.pickup(drop) === ERR_NOT_IN_RANGE) bee.moveTo(drop);
+    },
+    deliver(bee, queen) {
+        let target = bee.memory.deliveryTargetID && Game.getObjectById(bee.memory.deliveryTargetID);
+        if (!target || !target.my || !target.store ||
+            ![STRUCTURE_SPAWN, STRUCTURE_EXTENSION, STRUCTURE_TOWER].includes(target.structureType) ||
+            !target.store.getFreeCapacity(RESOURCE_ENERGY)) {
+            delete bee.memory.deliveryTargetID;
+            const need = queen.thirstyStructures[0];
+            if (!need) return false;
+            target = Game.getObjectById(need.id);
+            if (!target) return false;
+            bee.memory.deliveryTargetID = target.id;
+            need.thirst -= bee.store.energy;
+            if (need.thirst <= 0) queen.thirstyStructures.shift();
+        }
+        const result = bee.transfer(target, RESOURCE_ENERGY);
+        if (result === ERR_NOT_IN_RANGE) bee.moveTo(target);
+        else delete bee.memory.deliveryTargetID;
+        return true;
+    },
+    buildSite(bee, queen) {
+        let site = bee.memory.constructionId && Game.getObjectById(bee.memory.constructionId);
+        if (!site || !site.progressTotal) {
+            delete bee.memory.constructionId;
+            site = queen.constructionSites.length && Game.getObjectById(queen.constructionSites[0]);
+        }
+        if (!site) return false;
+        bee.memory.constructionId = site.id;
+        const result = bee.build(site);
+        if (result === ERR_NOT_IN_RANGE) bee.moveTo(site);
+        else if (result !== OK) delete bee.memory.constructionId;
+        return true;
     },
     reserveRoom(bee){
         if(bee.room.controller) {

@@ -10,50 +10,13 @@ module.exports = function(queenName){
     for(var bee in upgraderArray){
         var beeName = upgraderArray[bee];
         var bee = Game.creeps[beeName];
-        if(bee.carry.energy == 0){      
-            if (bee.memory.storage){
-                var storageID = bee.memory.storage;
-                var storage = Game.getObjectById(storageID);
-                // ?? Feels like there should be some GOTO storage logic here
-            }
-            else if (bee.memory.pickupID){
-                var target = Game.getObjectById(bee.memory.pickupID);
-                if(bee.pickup(target) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(target.pos, {maxRooms: 1});
-                }
-                else if(target && target.structureType == 'container'){
-                     if (bee.withdraw(target, RESOURCE_ENERGY) == ERR_NOT_IN_RANGE){
-                        bee.moveTo(target.pos, {maxRooms: 1})
-                    }
-                }
-                else if (!target){
-                    bee.memory.pickupID = common.findContainerIDFromSource(source.id); 
-                }
-            }
-            else{
-                var storageObj = Game.rooms[queenName].find(FIND_MY_STRUCTURES, {filter: {structureType: STRUCTURE_STORAGE}});
-                var storage = storageObj[0]; 
-                if (storage){
-                    bee.memory.storage = storageObj[0].id;
-                }
-                else{
-                    if (Game.rooms[queenName].controller){
-                        var source = Game.rooms[queenName].controller.pos.findClosestByPath(FIND_SOURCES);
-                        if (source){
-                            var target = source.pos.findInRange(FIND_DROPPED_RESOURCES,1)[0];
-                            if(bee.pickup(target) == ERR_NOT_IN_RANGE) {
-                                bee.moveTo(target.pos, {maxRooms: 1});
-                            }
-                            else if (!target){
-                                bee.memory.pickupID = common.findContainerIDFromSource(source.id); 
-                            }
-                        }
-                    }
-                }
-                // This doesn't work pre storage, need a fix
-            }
-            if(bee.withdraw(storage, RESOURCE_ENERGY) == ERR_NOT_IN_RANGE) {
-                bee.moveTo(storage, {maxRooms: 1});
+        if (bee.spawning) continue;
+        if (!bee.store.energy) {
+            const storage = bee.room.storage;
+            if (storage && storage.store.energy) {
+                if (bee.withdraw(storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(storage);
+            } else {
+                beeFunc.collectEnergy(bee, Game.getObjectById(source));
             }
         }
         else{

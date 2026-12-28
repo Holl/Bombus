@@ -1,27 +1,19 @@
-var db = require('tools.debug');
-
 module.exports = function(spawnName, roleName, creepLevel, queenName, metaData){
 	var body = getBody(roleName, creepLevel);
-    var name = roleName + "_lvl" + creepLevel + "_" + Game.time.toString();
-    var finalMetaData = {
-        ...{'role': roleName, 'queen': queenName},
-        ...metaData
+    var name = roleName + "_" + queenName + "_" + Game.time;
+    var memory = Object.assign({role: roleName, queen: queenName}, metaData);
+    var result = ERR_INVALID_ARGS;
+    if (body && body.length) {
+        var cost = body.reduce((total, part) => total + BODYPART_COST[part], 0);
+        result = cost > Game.spawns[spawnName].room.energyAvailable
+            ? ERR_NOT_ENOUGH_ENERGY
+            : Game.spawns[spawnName].spawnCreep(body, name, {memory});
     }
-    var spawning = Game.spawns[spawnName].spawnCreep(body, name, {memory: finalMetaData});
-    switch (spawning){
-        case 0: 
-            db.vLog("Spawning " + roleName);
-            return true;
-            break;
-        case ERR_NOT_ENOUGH_RESOURCES: 
-            db.vLog("Not enough resources for " + roleName);
-            return false;
-            break;
-        case -10:
-            db.vLog("Something wrong with trying to build " + roleName);
-            return false;
-    }
-}
+    Memory.census.queenObject[queenName].spawnResult = {
+        role: roleName, level: creepLevel, code: result
+    };
+    return result === OK;
+};
 
 function getBody(role, level){
     switch (role){

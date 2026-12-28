@@ -15,29 +15,14 @@ module.exports = function(queenName, queenObj){
         var ourBee = Game.creeps[beeName];
         if(ourBee.carry.energy == 0){
             ourBee.memory.repairTarget = '';
-            if (ourBee.memory.pickupID){
-                var container = Game.getObjectById(ourBee.memory.pickupID);
-                if (ourBee.withdraw(container, RESOURCE_ENERGY)== ERR_NOT_IN_RANGE){
-                    ourBee.moveTo(container.pos, {})
-                }
-            }
-            else{
-                var containers = ourBee.room.find(FIND_STRUCTURES, 
-                    {filter: {structureType: STRUCTURE_CONTAINER }}
-                );
-                var storage = ourBee.room.find(FIND_STRUCTURES, 
-                    {filter: {structureType: STRUCTURE_STORAGE }}
-                );
-                if (storage && storage.length>0){
-                    containers = storage;
-                }
-                if (containers.length>0){
-                    var container = ourBee.pos.findClosestByRange(containers);
-                    ourBee.memory.pickupID = container.id;
-                    if (ourBee.withdraw(container, RESOURCE_ENERGY)== ERR_NOT_IN_RANGE){
-                        ourBee.moveTo(container.pos)
-                    }
-                }
+            const storage = ourBee.room.storage;
+            const target = storage && storage.store.energy ? storage :
+                ourBee.pos.findClosestByRange(FIND_STRUCTURES, {
+                    filter: s => s.structureType === STRUCTURE_CONTAINER && s.store.energy > 0
+                });
+            delete ourBee.memory.pickupID;
+            if (target && ourBee.withdraw(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                ourBee.moveTo(target);
             }
         }
         else{
@@ -62,29 +47,7 @@ module.exports = function(queenName, queenObj){
                     ourBee.memory.repairTarget = '';
                 }
             }
-            else if (ourBee.memory.constructionId){
-                var site = Game.getObjectById(ourBee.memory.constructionId);
-                if(ourBee.build(site) == ERR_NOT_IN_RANGE){
-                    ourBee.moveTo(site);
-                }
-                else if(ourBee.build(site) == -7){
-                    if (site != null){
-                        if (site.structureType == STRUCTURE_RAMPART){
-                            ourBee.memory.repairTarget = ourBee.memory.constructionId;
-                        }
-                    }
-                    ourBee.memory.constructionId = null;
-                }
-
-            }
-            else if (Memory.census.queenObject[queenName].constructionSites.length > 0){
-                var site = Game.getObjectById(Memory.census.queenObject[queenName].constructionSites[0]);
-                if(ourBee.build(site) == ERR_NOT_IN_RANGE){
-                    ourBee.moveTo(site);
-                }
-                ourBee.memory.constructionId=site.id;
-            }
-            else if(repairArray.length > 0){
+            else if (!beeFunc.buildSite(ourBee, queenObj) && repairArray.length) {
                 ourBee.memory.repairTarget = repairArray[0];
             }
         }
