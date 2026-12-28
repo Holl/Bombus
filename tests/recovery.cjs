@@ -1,0 +1,196 @@
+// Run with node --test tests/recovery.cjs. Resolve Screeps modules by filename.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
+require('node:module').Module._initPaths();
+for (const key of [
+    'FIND_SOURCES','FIND_SOURCES_ACTIVE','FIND_MY_STRUCTURES','FIND_STRUCTURES',
+    'FIND_MY_SPAWNS','FIND_HOSTILE_CREEPS','FIND_MY_CREEPS','FIND_CONSTRUCTION_SITES',
+    'FIND_DROPPED_RESOURCES','STRUCTURE_SPAWN','STRUCTURE_EXTENSION','STRUCTURE_TOWER',
+    'STRUCTURE_CONTAINER','STRUCTURE_ROAD','MOVE','WORK','CARRY'
+]) global[key] = key;
+Object.assign(global, {RESOURCE_ENERGY:'energy', OK:0, ERR_NOT_ENOUGH_ENERGY:-6,
+    ERR_INVALID_ARGS:-10, ERR_NOT_IN_RANGE:-9, _: {difference:(a,b)=>a.filter(x=>!b.includes(x))}});
+global.BODYPART_COST = {MOVE:50, WORK:100, CARRY:50};
+const main = require('main');
+const census = require('counselor.census');
+const helpers = require('tools.beeFunctions');
+let calls, objects, errors;
+const log = console.log;
+test.beforeEach(() => {
+    calls = [];
+    objects = {};
+    errors = [];
+    console.log = msg => errors.push(msg);
+    global.Memory = {};
+    global.Game = {rooms:{}, spawns:{}, creeps:{}, flags:{}, gcl:{level:1}, time:100,
+        cpu:{getUsed:()=>3, bucket:9000}, getObjectById:id=>objects[id] || null};
+});
+test.afterEach(() => {
+    console.log = log;
+    assert.deepEqual(errors, []);
+});
+function hive(name='W1N1', energy=300) {
+    const room = Game.rooms[name] = {name, controller:{my:true,level:1},
+        energyAvailable:energy, energyCapacityAvailable:1300};
+    const spawn = Game.spawns[name] = objects[name] = {room, name, id:name, my:true,
+        structureType:STRUCTURE_SPAWN, store:{getFreeCapacity:()=>Math.max(0,300-energy)},
+        spawnCreep(body, id, {memory}) {
+            calls.push({body,id,memory});
+            return room.result || OK;
+        }};
+    const source = objects[name+'src'] = {id:name+'src',pos:{findInRange:()=>[]}};
+    room.find = type => ({
+        [FIND_SOURCES]:[source], [FIND_SOURCES_ACTIVE]:[source], [FIND_MY_STRUCTURES]:[spawn], [FIND_MY_SPAWNS]:[spawn]
+    })[type] || [];
+    return room;
+}
+
+test('blank memory and no spawns survive consecutive ticks', () => {
+    main.loop();
+    Game.time++;
+    main.loop();
+    assert.equal(Memory.census.version,1);
+    assert.equal(Memory.census.tick,101);
+    assert.equal(Memory.bombusStats.bucket,9000);
+});
+test('partial legacy memory preserves strategy and resets remote assignments', () => {
+    hive();
+    Memory.census = {queenObject:{W1N1:{remoteRooms:{X:{reserverBee:true, sources:[]}}}},
+        empireObject:{dangerousRooms:['X']}};
+    census();
+    assert.deepEqual(Memory.census.empireObject.dangerousRooms,['X']);
+    assert.equal(Memory.census.queenObject.W1N1.remoteRooms.X.reserverBee,false);
+});
+test('spawn loss keeps owned room and orphans visible, then adopts a local worker', () => {
+    const room = Game.rooms.X = {name:'X',controller:{my:true}};
+    for (const role of ['worker','harvester','reserver']) {
+        Game.creeps[role] = {room,memory:{queen:'X',role,source:'gone',deliveryTargetID:'gone'}};
+    }
+    census();
+    assert.deepEqual(Memory.census.empireObject.spawnlessRooms,['X']);
+    assert.equal(Memory.census.empireObject.orphans.length,3);
+    Game.creeps.worker.room = hive();
+    census();
+    assert.equal(Game.creeps.worker.memory.source,'W1N1src');
+    assert.equal(Game.creeps.worker.memory.deliveryTargetID,undefined);
+    assert.equal(Memory.census.empireObject.orphans.length,2);
+});
+test('depleted hive saves for 200, then creates a starter', () => {
+    const room = hive('A',199);
+    main.loop();
+    assert.equal(calls.length,0);
+    room.energyAvailable = 200;
+    Game.time++;
+    main.loop();
+    assert.deepEqual(calls[0].body,[MOVE,WORK,CARRY]);
+    assert.equal(Memory.census.queenObject.A.spawnResult.code,OK);
+});
+test('high capacity collapse and simultaneous recoveries use unique names', () => {
+    hive('A',1300);
+    hive('B',600);
+    main.loop();
+    assert.equal(new Set(calls.map(c=>c.id)).size,2);
+    assert.ok(calls.every(c=>c.memory.role==='starter'));
+});
+test('failed spawn is recorded and retried on the next tick', () => {
+    const room = hive();
+    room.result = ERR_NOT_ENOUGH_ENERGY;
+    main.loop();
+    assert.equal(Memory.census.queenObject.W1N1.spawnResult.code,-6);
+    room.result = OK;
+    Game.time++;
+    main.loop();
+    assert.equal(calls.length,2);
+    assert.equal(Memory.census.queenObject.W1N1.spawnResult.code,0);
+});
+test('starter progresses to a miner then a worker', () => {
+    const room = hive();
+    Game.creeps.first = {spawning:true,room,memory:{queen:room.name, role:'starter'}};
+    main.loop();
+    assert.equal(calls[0].memory.role,'harvester');
+    Game.creeps.second = {spawning:true,room,memory:calls[0].memory};
+    Game.time++;
+    main.loop();
+    assert.equal(calls[1].memory.role,'worker');
+});
+test('reserved delivery removes the current request before a second hauler selects it', () => {
+    const room = hive('A',250);
+    Game.creeps.one = {room,store:{energy:50},memory:{queen:'A',role:'worker',deliveryTargetID:'A'}};
+    census();
+    assert.equal(helpers.deliver({memory:{}}, Memory.census.queenObject.A),false);
+});
+test('missing site and depleted container fall back to dropped energy', () => {
+    const bee = {memory:{pickupID:'missing'},pickup:drop=>calls.push(drop.id)};
+    const source = {pos:{findInRange:type=>type===FIND_DROPPED_RESOURCES?[{id:'drop'}]:[]}};
+    helpers.collectEnergy(bee,source);
+    objects.old = {structureType:STRUCTURE_CONTAINER,store:{energy:0},pos:{isNearTo:()=>true}};
+    bee.memory.pickupID='old';
+    helpers.collectEnergy(bee,source);
+    assert.deepEqual(calls,['drop','drop']);
+    assert.equal(bee.memory.pickupID,undefined);
+});
+test('miner retries failed construction without resubmitting every tick', () => {
+    const source = objects.src = {id:'src',pos:{findInRange:()=>[]}};
+    const bee = {memory:{container:1},pos:{isNearTo:()=>true},harvest:()=>OK,
+        room:{createConstructionSite:()=>calls.push(Game.time)}};
+    for (Game.time of [100,101,110]) helpers.mineSource(bee,source);
+    assert.deepEqual(calls,[100,110]);
+});
+test('broken starter cannot stop other rooms or spam errors', () => {
+    const room = hive('A');
+    hive('B');
+    Game.creeps.broken = {room,memory:{queen:'A',role:'starter'}};
+    main.loop();
+    Game.time++;
+    main.loop();
+    assert.equal(calls.filter(c=>c.memory.queen==='B').length,2);
+    assert.match(errors.shift(),/A\/starter/);
+});
+test('defense runs before census failure and stale plans are skipped', () => {
+    const room = hive();
+    room.find = type => {
+        if (type===FIND_HOSTILE_CREEPS) return [{owner:{username:'hostile'}}];
+        if (type===FIND_MY_STRUCTURES) return [{attack:()=>calls.push('defend')}];
+        throw Error('broken census');
+    };
+    main.loop();
+    assert.deepEqual(calls,['defend']);
+    assert.match(errors.shift(),/broken census/);
+});
+test('starter harvests and refills the spawn on successive ticks', () => {
+    const room = hive('A',0);
+    const bee = Game.creeps.s = {room,memory:{queen:'A',role:'starter'},
+        store:{energy:0,getFreeCapacity:()=>50-bee.store.energy},
+        pos:{findClosestByRange:items=>Array.isArray(items)?items[0]:objects.A},
+        harvest:target=>calls.push(target.id),transfer:target=>calls.push(target.id)};
+    main.loop();
+    bee.store.energy=50;
+    Game.time++;
+    main.loop();
+    assert.deepEqual(calls,['Asrc','A']);
+});
+test('completed site is replaced with a stocked container, then worker delivers', () => {
+    const room = hive('A',0);
+    const container = {id:'box',structureType:STRUCTURE_CONTAINER,store:{energy:80}};
+    objects.Asrc.pos.findInRange = (type,range,opts) => [container].filter(opts.filter);
+    const bee = Game.creeps.w = {room,store:{energy:0},
+        memory:{role:'worker',queen:'A',pickupID:'oldsite',source:'Asrc'},
+        withdraw:target=>calls.push(target.id), transfer:target=>calls.push(target.id)};
+    main.loop();
+    assert.equal(bee.memory.pickupID,'box');
+    bee.store.energy=50;
+    bee.memory.deliveryTargetID='destroyed';
+    Game.time++;
+    main.loop();
+    assert.deepEqual(calls,['box','A']);
+});
+test('unseen remote source sends worker toward its assigned room', () => {
+    global.RoomPosition = class {constructor(x,y,name){this.roomName=name;}};
+    const room = hive('A',0);
+    Game.creeps.w = {room,store:{energy:0},
+        memory:{role:'remoteWorker',queen:'A',remoteRoom:'B',source:{id:'unknown'}},
+        moveTo:target=>calls.push(target.roomName)};
+    main.loop();
+    assert.deepEqual(calls,['B']);
+});
