@@ -68,7 +68,7 @@ module.exports = {
         }
     },
     pathAvoidingRooms(bee, targetRoomName){
-        var avoidRooms = ['E18N19'];
+        var avoidRooms = ['E18N19', 'E15N22'];
         let exits = Game.map.findExit(bee.room.name, targetRoomName);
         let exitPos = bee.pos.findClosestByRange(exits);
 
