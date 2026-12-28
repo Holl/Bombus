@@ -27,7 +27,7 @@ function imperialCensus() {
         gcl: Game.gcl, ownedRooms, queens,
         spawnlessRooms: ownedRooms.filter(name => !spawns[name]),
         freeBee: [], orphans: [], swarmArray: Object.create(null),
-        failedHives: [], remoteConflicts: {},
+        failedQueens: [], remoteConflicts: {},
         warTargets: old.warTargets || {},
         liveAttacks: Array.isArray(old.liveAttacks) ? old.liveAttacks : [],
         dangerousRooms: old.dangerousRooms || []
@@ -76,7 +76,7 @@ function imperialCensus() {
     }
     return {
         tick: Game.time, empireObject, spawns, beesByQueen, routes, adoptions,
-        rooms: {}, hives: {}, queenObject: {}, previous: Object.assign({}, previous.deferred, previous.queenObject)
+        rooms: {}, queens: {}, queenObject: {}, previous: Object.assign({}, previous.deferred, previous.queenObject)
     };
 }
 
@@ -119,7 +119,7 @@ function roomCensus(name, index) {
         if (thirst > 0) demand.push({id: s.id, name: s.name, thirst});
     }
     const sites = room.find(FIND_CONSTRUCTION_SITES).map(s => ({
-        id: s.id, type: s.structureType, progress: s.progress, total: s.progressTotal
+        id: s.id, type: s.structureType, my: s.my, progress: s.progress, total: s.progressTotal
     }));
     const drops = room.find(FIND_DROPPED_RESOURCES)
         .filter(r => r.resourceType === RESOURCE_ENERGY)
@@ -136,8 +136,8 @@ function roomCensus(name, index) {
     };
 }
 
-function workforceCensus(name, index, queen) {
-    const workforce = {};
+function colonyCensus(name, index, queen) {
+    const colony = {};
     for (const beeName of index.beesByQueen[name]) {
         const bee = Game.creeps[beeName];
         const m = bee.memory;
@@ -145,7 +145,7 @@ function workforceCensus(name, index, queen) {
         const role = m.role;
         const source = adopting ? (['worker','harvester'].includes(role) ? queen.localSources[0] : undefined)
             : m.source && (m.source.id || m.source);
-        workforce[beeName] = {
+        colony[beeName] = {
             role, source, room: bee.room && bee.room.name, remoteRoom: m.remoteRoom,
             energy: bee.store && bee.store.energy, spawning: !!bee.spawning, ttl: bee.ticksToLive
         };
@@ -170,14 +170,14 @@ function workforceCensus(name, index, queen) {
         if (role === 'remoteHarvester') remote.harvestedSources.push(source);
         if (role === 'remoteWorker') append(remote.hauledSourceObject, source, bee.id);
     }
-    return workforce;
+    return colony;
 }
 
-function hiveCensus(name, index) {
-    if (index.hives[name]) return index.hives[name];
-    const prior = index.previous[name] || {};
+// Keep strategic records in the legacy view even when no Bees are on a route.
+function realmCensus(name, index, prior) {
     const home = roomCensus(name, index);
     const remotes = {};
+    const scoutedRooms = {};
     const remoteRooms = {};
     const known = new Set(Object.keys(prior.remoteRooms || {}).concat(Object.keys(index.routes[name])));
     const lastSeen = {};
@@ -187,7 +187,9 @@ function hiveCensus(name, index) {
         const assigned = index.routes[name][room] || [];
         const seen = observation.visible ? index.tick : (prior.remoteLastSeen || {})[room];
         if (seen !== undefined) lastSeen[room] = seen;
-        remotes[room] = {
+        // Scout records alone do not establish administration of a room.
+        const destination = assigned.length ? remotes : scoutedRooms;
+        destination[room] = {
             observation, lastSeen: seen === undefined ? null : seen, assigned,
             conflict: !!index.empireObject.remoteConflicts[room]
         };
@@ -196,6 +198,26 @@ function hiveCensus(name, index) {
             harvestedSources: [], hauledSourceObject: {}, reserverBee: false
         });
     }
+
+    return {realm: {home, remotes}, scoutedRooms, remoteRooms, lastSeen};
+}
+
+function hiveInventory(home, queen) {
+    return {
+        structures: home.assets.filter(s => s.type !== STRUCTURE_CONTROLLER &&
+            (s.my || [STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_WALL].includes(s.type))),
+        sites: home.sites.filter(s => s.my !== false),
+        spawns: queen.spawns.slice(),
+        idleSpawns: queen.inactiveSpawns.slice(),
+        storage: home.storage
+    };
+}
+
+function queenCensus(name, index) {
+    if (index.queens[name]) return index.queens[name];
+    const prior = index.previous[name] || {};
+    const {realm, scoutedRooms, remoteRooms, lastSeen} = realmCensus(name, index, prior);
+    const home = realm.home;
 
     // Compatibility view for existing Bees, Architect and Empress.
     const queen = {
@@ -215,21 +237,21 @@ function hiveCensus(name, index) {
         imperialOrder: prior.imperialOrder && prior.imperialOrder.type ? prior.imperialOrder : {type:'none'},
         potentialTerritory: prior.potentialTerritory || [], territoryObject: prior.territoryObject || {}
     };
-    const workforce = workforceCensus(name, index, queen);
+    const colony = colonyCensus(name, index, queen);
     index.queenObject[name] = queen;
-    return index.hives[name] = {
-        name, home, remotes, workforce, spawns: queen.spawns.slice(), idleSpawns: queen.inactiveSpawns.slice()
+    return index.queens[name] = {
+        name, realm, colony, hive: hiveInventory(home, queen), scoutedRooms
     };
 }
 
 // Preserve legacy adoption without mutating creep Memory during a room scan.
 function applyAdoptions(name, index) {
-    const hive = index.hives[name];
+    const snapshot = index.queens[name];
     for (const beeName of index.adoptions[name] || []) {
         const memory = Game.creeps[beeName].memory;
         memory.queen = name;
         if (memory.role === 'worker' || memory.role === 'harvester') {
-            memory.source = hive.workforce[beeName].source;
+            memory.source = snapshot.colony[beeName].source;
         }
         for (const key of ['pickupID','deliveryTargetID','constructionId','repairTarget','container']) {
             delete memory[key];
@@ -238,7 +260,7 @@ function applyAdoptions(name, index) {
 }
 
 // Build all observations before the Empress or any role reads the current tick.
-function runCensus(observe = hiveCensus) {
+function runCensus(observe = queenCensus) {
     global.bombus = global.bombus || {};
     delete global.bombus.census;
     const index = imperialCensus();
@@ -250,15 +272,17 @@ function runCensus(observe = hiveCensus) {
         });
         if (!ready) {
             delete index.queenObject[name];
-            delete index.hives[name];
-            index.empireObject.failedHives.push(name);
+            delete index.queens[name];
+            index.empireObject.failedQueens.push(name);
             index.empireObject.orphans.push(...(index.adoptions[name] || []));
             if (index.previous[name]) deferred[name] = index.previous[name];
         }
     }
     Memory.census = {version: 1, tick: index.tick, empireObject: index.empireObject,
         queenObject: index.queenObject, deferred};
-    global.bombus.census = {tick: index.tick, rooms: index.rooms, hives: index.hives};
+    global.bombus.census = {tick: index.tick, rooms: index.rooms, queens: index.queens};
 }
 
-module.exports = Object.assign(runCensus, {imperialCensus, hiveCensus, roomCensus, workforceCensus, visibleHostiles});
+module.exports = Object.assign(runCensus, {
+    imperialCensus, queenCensus, roomCensus, visibleHostiles
+});

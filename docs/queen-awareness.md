@@ -1,8 +1,24 @@
-# Phase 1B — Hive awareness
+# Phase 1B — Queen awareness
 
-A Queen should be able to explain what keeps her Hive running, what could interrupt it, and where the next unit of energy would do the most good. Her season summarizes that judgment for Kevin and the Empress.
+A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-This document defines the intended behavior. The first implementation will report observations and proposed decisions alongside the existing AI. It will leave game actions unchanged while we check the evidence.
+Phase 1B.1 implements the inventory. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+
+## Bombus vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| Empire | The entire civilization governed by the Empress. |
+| Empress | The intelligence responsible for imperial strategy and coordination. |
+| Territory | All rooms under actual or intended imperial control. The Empress may defend a corridor outside every Queen's Realm. |
+| Queen | The autonomous governor responsible for local decisions. Census identifies her by home room name. |
+| Realm | The home room and remote rooms administered by one Queen. |
+| Colony | All Bees belonging to the Queen, including those traveling outside her Realm. |
+| Hive | The physical base, its infrastructure and architectural plan. Census currently inventories existing infrastructure and construction sites. |
+| Bee | An individual unit. |
+| Counselor | Specialized expertise shared by the governing intelligences. |
+
+Controller ownership, observed rooms and imperial Territory are distinct. Census records ownership and visibility. Strategic control will require a separate imperial record. Combining all Realms cannot tell the Empress which other rooms she intends to defend.
 
 ## Who decides what
 
@@ -15,7 +31,7 @@ This document defines the intended behavior. The first implementation will repor
 
 A Queen can evacuate a remote immediately and report the encounter. The Empress decides whether it signals a wider threat. An imperial warning can change the Queen's risk estimate. The Queen retains authority over her season and local response.
 
-Each mining operation has one accountable Queen. Charge its workforce, travel, infrastructure, reservation and losses to that Hive. Flag conflicting assignments before aggregating reports. Keep a spawnless owned room visible to the Empress for recovery or settlement.
+Each mining operation has one accountable Queen. Charge its workforce, travel, infrastructure, reservation and losses to its Queen. Flag conflicting assignments before aggregating reports. Keep a spawnless owned room visible to the Empress for recovery or settlement.
 
 ## What the Queen needs to know
 
@@ -34,7 +50,7 @@ Record facts once per tick. Keep compact history separately from the rebuilt Cen
 Track each source through harvest, pickup and delivery. Compare actual rates over complete trips. A spawn request, role assignment or action intent alone cannot establish successful production. Reconcile observations across ticks and mark estimates when concurrent actions prevent exact attribution.
 
 - Measure energy rates in energy per tick. Keep stock balances in energy and travel times in ticks.
-- Count harvested energy once. Moving energy between the ground, a container, a bee and storage changes its location. Imports and exports cross the Hive boundary and are recorded separately.
+- Count harvested energy once. Moving energy between the ground, a container, a bee and storage changes its location. Record transfers between Queens as imports and exports. A Bee hauling from its own remote to its Hive is moving energy internally.
 - Reconcile the change in total tracked stock against harvest, imports, spending, exports and observed losses. Keep unexplained differences visible. Loss of vision alone cannot establish a loss.
 - Separate immediately spendable spawn energy from reserves that require delivery. Track whether the workforce can actually move those reserves before a deadline.
 - Keep short and long trends with observation coverage. Compare windows that include normal source regeneration and hauling cycles. Establish tuning values from observations and record them with the experiment.
@@ -49,18 +65,18 @@ Estimate replacement lead time from queue delay, body spawn time, travel and obs
 
 ## Seasons
 
-Seasons describe the Queen's main priority. They have no required duration, sequence, controller level, staffing quota or target share of time. An established Hive can remain in Fall indefinitely.
+Seasons describe the Queen's main priority. They have no required duration, sequence, controller level, staffing quota or target share of time. An established Queen can remain in Fall indefinitely.
 
 | Season | Enter when | Evidence for leaving |
 | --- | --- | --- |
-| Spring | A new or effectively re-founded Hive is establishing independence. Ordinary startup needs are expected. | It can harvest, deliver, replace essential labor and protect the controller without continuing aid. |
+| Spring | A Queen is establishing or rebuilding an independent economy. Ordinary startup needs are expected. | It can harvest, deliver, replace essential labor and protect the controller without continuing aid. |
 | Summer | An independent Queen is making a significant investment in productive capacity or development. | The investment is complete, no longer worthwhile or displaced by a higher priority. |
 | Fall | An established Queen can sustain obligations and has no major growth project demanding priority. Routine upgrades and repairs continue. | A worthwhile growth project becomes the priority, or a serious disruption requires recovery. |
 | Winter | A credible failure threatens survival or forces emergency priorities. Examples include loss of the only viable supply chain or imminent controller downgrade without adequate coverage. | Evidence shows essential services and replacement capacity have recovered. Reassess the appropriate season directly. |
 
-Evaluate urgent risk first, then independence, then active development. Fall is the normal steady state. A contained invader, a single deficit tick or an imperial order cannot determine a season by itself. A mature room losing visibility into one remote should retain its last supported assessment with reduced confidence unless other evidence warrants a change.
+Evaluate urgent risk first, then independence, then active development. Fall is the normal steady state. A contained invader, a single deficit tick or an imperial order cannot determine a season by itself. A Queen losing visibility into one remote should retain its last supported assessment with reduced confidence unless other evidence warrants a change.
 
-Enter emergencies promptly. Require sustained evidence for recovery and ordinary transitions. Record the previous season, current season, start tick, reason and evidence. Allow an unknown assessment while gathering information on an existing Hive. Avoid treating a Memory reset as the birth of a colony.
+Enter emergencies promptly. Require sustained evidence for recovery and ordinary transitions. Record the previous season, current season, start tick, reason and evidence. Allow an unknown assessment while gathering information on an established Queen. Avoid treating a Memory reset as the founding of a new Realm.
 
 ## Report to the Empress
 
@@ -80,30 +96,46 @@ An offer is available for consideration. A commitment reserves a portion of that
 
 ### Scenarios to prove
 
-- A new colony receiving startup assistance reports Spring. A mature colony after a Memory reset waits for evidence.
-- A mature Hive can stay in Fall, enter Summer for a worthwhile expansion and return directly to Fall.
-- A contained incursion leaves the season unchanged. Losing essential production triggers Winter. Restoring a mature Hive can lead directly back to Fall.
-- An imperial order alone never changes the Queen's season. A remote interruption affects only the responsible Hive's accounting.
+- A Queen receiving startup assistance during establishment reports Spring. An established Queen after a Memory reset waits for evidence.
+- A mature Queen can stay in Fall, enter Summer for a worthwhile expansion and return directly to Fall.
+- A contained incursion leaves the season unchanged. Losing essential production triggers Winter. After recovery a mature Queen can return directly to Fall.
+- An imperial order alone never changes the Queen's season. A remote interruption affects only the responsible Queen's accounting.
 - Two routes with identical output and different travel times yield different capacity estimates. A blocked destination suppresses needless hiring.
 - Moving 100 energy through three internal stores adds no income. A pledge reduces further offers exactly once. Incomplete observations cannot inflate surplus.
 - Observation mode produces the same game actions as the baseline on identical fixtures. Report its CPU and Memory overhead separately.
 
 ## 1B.1 implementation and console access
 
-Defense runs first. Imperial Census indexes spawns and bees, then invokes each Queen's shared observation method before the Empress issues orders. The Queen's action pass follows those orders. The Captain reads the swarm index. Staffing and season rules are unchanged.
+Defense runs first. `imperialCensus()` indexes spawns and Bees. Each Queen shares the same `queenCensus()` method, which combines room observations, Colony membership and Hive infrastructure. The Empress and the Queen action passes read the resulting records. The Captain uses the swarm index.
 
-Use these expressions in the Screeps console. Substitute a room from the first result for W10N10.
+List the Queens that completed observation, then replace W10N10 with one of their names. Run each expression separately in the Screeps console.
 
 ```js
-Memory.census.empireObject.queens
+Object.keys(global.bombus.census.queens)
 global.bombus.census.tick === Game.time
-global.bombus.census.hives.W10N10.home
-global.bombus.census.hives.W10N10.workforce
-global.bombus.census.hives.W10N10.remotes
+global.bombus.census.queens.W10N10.realm.home
+global.bombus.census.queens.W10N10.realm.remotes
+global.bombus.census.queens.W10N10.colony
+global.bombus.census.queens.W10N10.hive
+global.bombus.census.queens.W10N10.scoutedRooms
 Memory.census.empireObject.remoteConflicts
-Memory.census.empireObject.failedHives
+Memory.census.empireObject.failedQueens
 ```
 
-Treat global.bombus.census as read-only. It is rebuilt each tick and may disappear on a runtime reset. Rooms are shared by reference across Hives. Home demand is observed before delivery reservations. Existing game modules still use Memory.census.queenObject for mutable queues and strategy. A failed Hive is omitted from that tick's action pass. Its previous record is held in Memory.census.deferred for recovery.
+| Queen field | Contents |
+| --- | --- |
+| `realm.home` | Home room observation, including controller, sources, dropped energy, structures and threats. |
+| `realm.remotes` | Remote operations indexed by room name, with observation, lastSeen, assigned Bee names and conflict status. |
+| `scoutedRooms` | Known rooms without current remote assignments. |
+| `colony` | Bees indexed by name, including role, source, current room, remote assignment, energy, spawning status and remaining life. |
+| `hive` | Home infrastructure, construction sites, spawn names, idle spawns and storage ID. Structural damage and energy are available on the structure records. |
 
-Each remote entry contains an observation, lastSeen, assigned bee names and a conflict flag. A scouted room can have no assigned bees. Assignments come from living remote workers, miners and reservers. They establish neither profitability nor a permanent claim. A room assigned to multiple Queens or already owned by the empire is flagged for review. Conflicts do not automatically change orders. Unseen rooms have visible set to false and no live stock readings. A null lastSeen means this inventory has no recorded sighting.
+Census currently infers remote administration from living remote workers, harvesters and reservers. If the last assigned Bee dies, a recorded room appears under `scoutedRooms` until another assignment exists. A route inferred solely from a Bee disappears with that assignment. This observation rule does not change the Queen's stored mining orders. An assignment shared by multiple Queens or targeting an owned room raises a conflict for review. An unseen room has `visible: false` and no current stock readings. A null `lastSeen` means no recorded sighting.
+
+Treat `global.bombus.census` as read-only. It is rebuilt each tick and may disappear on a runtime reset. Rooms are shared by reference across Queens. Home demand is measured before reservations. The Hive view includes shared local infrastructure such as roads and containers. The Realm retains the full room observation.
+
+### Compatibility
+
+Earlier console expressions under `global.bombus.census.hives` now start at `global.bombus.census.queens`. Move home and remotes under `realm`, look up Bees in `colony`, and find spawn lists under `hive`. The previous `failedHives` list is now `failedQueens`.
+
+Existing game modules continue to use `Memory.census.queenObject` for mutable queues and strategy. The previous record of a Queen whose inventory fails stays in `Memory.census.deferred` until recovery. Other Queens continue their actions. No Memory reset is needed.

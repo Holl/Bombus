@@ -7,7 +7,7 @@ for (const key of [
     'FIND_SOURCES','FIND_SOURCES_ACTIVE','FIND_MY_STRUCTURES','FIND_STRUCTURES',
     'FIND_MY_SPAWNS','FIND_HOSTILE_CREEPS','FIND_MY_CREEPS','FIND_CONSTRUCTION_SITES',
     'FIND_DROPPED_RESOURCES','STRUCTURE_SPAWN','STRUCTURE_EXTENSION','STRUCTURE_TOWER',
-    'STRUCTURE_CONTAINER','STRUCTURE_ROAD','MOVE','WORK','CARRY'
+    'STRUCTURE_CONTAINER','STRUCTURE_CONTROLLER','STRUCTURE_WALL','STRUCTURE_ROAD','MOVE','WORK','CARRY'
 ]) global[key] = key;
 Object.assign(global, {RESOURCE_ENERGY:'energy', OK:0, ERR_NOT_ENOUGH_ENERGY:-6,
     ERR_INVALID_ARGS:-10, ERR_NOT_IN_RANGE:-9, _: {difference:(a,b)=>a.filter(x=>!b.includes(x))}});
@@ -30,7 +30,7 @@ test.afterEach(() => {
     console.log = log;
     assert.deepEqual(errors, []);
 });
-function hive(name='W1N1', energy=300) {
+function homeRoom(name='W1N1', energy=300) {
     const room = Game.rooms[name] = {name, controller:{my:true,level:1},
         energyAvailable:energy, energyCapacityAvailable:1300};
     const spawn = Game.spawns[name] = objects[name] = {room, name, id:name, my:true,
@@ -55,7 +55,7 @@ test('blank memory and no spawns survive consecutive ticks', () => {
     assert.equal(Memory.bombusStats.bucket,9000);
 });
 test('partial legacy memory preserves strategy and resets remote assignments', () => {
-    hive();
+    homeRoom();
     Memory.census = {queenObject:{W1N1:{remoteRooms:{X:{reserverBee:true, sources:[]}}}},
         empireObject:{dangerousRooms:['X']}};
     census();
@@ -70,14 +70,14 @@ test('spawn loss keeps owned room and orphans visible, then adopts a local worke
     census();
     assert.deepEqual(Memory.census.empireObject.spawnlessRooms,['X']);
     assert.equal(Memory.census.empireObject.orphans.length,3);
-    Game.creeps.worker.room = hive();
+    Game.creeps.worker.room = homeRoom();
     census();
     assert.equal(Game.creeps.worker.memory.source,'W1N1src');
     assert.equal(Game.creeps.worker.memory.deliveryTargetID,undefined);
     assert.equal(Memory.census.empireObject.orphans.length,2);
 });
 test('depleted hive saves for 200, then creates a starter', () => {
-    const room = hive('A',199);
+    const room = homeRoom('A',199);
     main.loop();
     assert.equal(calls.length,0);
     room.energyAvailable = 200;
@@ -87,14 +87,14 @@ test('depleted hive saves for 200, then creates a starter', () => {
     assert.equal(Memory.census.queenObject.A.spawnResult.code,OK);
 });
 test('high capacity collapse and simultaneous recoveries use unique names', () => {
-    hive('A',1300);
-    hive('B',600);
+    homeRoom('A',1300);
+    homeRoom('B',600);
     main.loop();
     assert.equal(new Set(calls.map(c=>c.id)).size,2);
     assert.ok(calls.every(c=>c.memory.role==='starter'));
 });
 test('failed spawn is recorded and retried on the next tick', () => {
-    const room = hive();
+    const room = homeRoom();
     room.result = ERR_NOT_ENOUGH_ENERGY;
     main.loop();
     assert.equal(Memory.census.queenObject.W1N1.spawnResult.code,-6);
@@ -105,7 +105,7 @@ test('failed spawn is recorded and retried on the next tick', () => {
     assert.equal(Memory.census.queenObject.W1N1.spawnResult.code,0);
 });
 test('starter progresses to a miner then a worker', () => {
-    const room = hive();
+    const room = homeRoom();
     Game.creeps.first = {spawning:true,room,memory:{queen:room.name, role:'starter'}};
     main.loop();
     assert.equal(calls[0].memory.role,'harvester');
@@ -115,7 +115,7 @@ test('starter progresses to a miner then a worker', () => {
     assert.equal(calls[1].memory.role,'worker');
 });
 test('reserved delivery removes the current request before a second hauler selects it', () => {
-    const room = hive('A',250);
+    const room = homeRoom('A',250);
     Game.creeps.one = {room,store:{energy:50},memory:{queen:'A',role:'worker',deliveryTargetID:'A'}};
     census();
     assert.equal(helpers.deliver({memory:{}}, Memory.census.queenObject.A),false);
@@ -138,8 +138,8 @@ test('miner retries failed construction without resubmitting every tick', () => 
     assert.deepEqual(calls,[100,110]);
 });
 test('broken starter cannot stop other rooms or spam errors', () => {
-    const room = hive('A');
-    hive('B');
+    const room = homeRoom('A');
+    homeRoom('B');
     Game.creeps.broken = {room,memory:{queen:'A',role:'starter'}};
     main.loop();
     Game.time++;
@@ -148,7 +148,7 @@ test('broken starter cannot stop other rooms or spam errors', () => {
     assert.match(errors.shift(),/A\/starter/);
 });
 test('defense runs before census failure and stale plans are skipped', () => {
-    const room = hive();
+    const room = homeRoom();
     room.find = type => {
         if (type===FIND_HOSTILE_CREEPS) return [{owner:{username:'hostile'}}];
         if (type===FIND_MY_STRUCTURES) return [{attack:()=>calls.push('defend')}];
@@ -159,7 +159,7 @@ test('defense runs before census failure and stale plans are skipped', () => {
     assert.match(errors.shift(),/broken census/);
 });
 test('starter harvests and refills the spawn on successive ticks', () => {
-    const room = hive('A',0);
+    const room = homeRoom('A',0);
     const bee = Game.creeps.s = {room,memory:{queen:'A',role:'starter'},
         store:{energy:0,getFreeCapacity:()=>50-bee.store.energy},
         pos:{findClosestByRange:items=>Array.isArray(items)?items[0]:objects.A},
@@ -171,7 +171,7 @@ test('starter harvests and refills the spawn on successive ticks', () => {
     assert.deepEqual(calls,['Asrc','A']);
 });
 test('completed site is replaced with a stocked container, then worker delivers', () => {
-    const room = hive('A',0);
+    const room = homeRoom('A',0);
     const container = {id:'box',structureType:STRUCTURE_CONTAINER,store:{energy:80}};
     objects.Asrc.pos.findInRange = (type,range,opts) => [container].filter(opts.filter);
     const bee = Game.creeps.w = {room,store:{energy:0},
@@ -187,7 +187,7 @@ test('completed site is replaced with a stocked container, then worker delivers'
 });
 test('unseen remote source sends worker toward its assigned room', () => {
     global.RoomPosition = class {constructor(x,y,name){this.roomName=name;}};
-    const room = hive('A',0);
+    const room = homeRoom('A',0);
     Game.creeps.w = {room,store:{energy:0},
         memory:{role:'remoteWorker',queen:'A',remoteRoom:'B',source:{id:'unknown'}},
         moveTo:target=>calls.push(target.roomName)};
@@ -196,7 +196,7 @@ test('unseen remote source sends worker toward its assigned room', () => {
 });
 
 test('imperial index classifies bees once without inspecting rooms', () => {
-    const room = hive('A');
+    const room = homeRoom('A');
     Game.spawns.second = {room,name:'second', spawning:true};
     room.find = () => { throw Error('unexpected scan'); };
     let passes = 0;
@@ -219,7 +219,7 @@ test('imperial index classifies bees once without inspecting rooms', () => {
 });
 
 test('shared remote is scanned once per tick, then unknown without vision', () => {
-    hive('A'); hive('B');
+    homeRoom('A'); homeRoom('B');
     let scans = 0;
     Game.rooms.R = {name:'R',find(type) {
         if (type===FIND_SOURCES) { scans++; return [{id:'s',energy:150}]; }
@@ -234,12 +234,13 @@ test('shared remote is scanned once per tick, then unknown without vision', () =
             remoteRoom:'R',source:{id:'s'}}};
     }
     census();
-    const hives = global.bombus.census.hives;
+    const queens = global.bombus.census.queens;
     assert.equal(scans,1);
-    assert.equal(hives.A.remotes.R.observation,hives.B.remotes.R.observation);
-    assert.equal(hives.A.remotes.R.observation.sources[0].energy,150);
-    assert.deepEqual(hives.A.remotes.R.assigned,['A']);
-    assert.deepEqual(hives.B.remotes.scouted.assigned,[]);
+    assert.equal(queens.A.realm.remotes.R.observation,queens.B.realm.remotes.R.observation);
+    assert.equal(queens.A.realm.remotes.R.observation.sources[0].energy,150);
+    assert.deepEqual(queens.A.realm.remotes.R.assigned,['A']);
+    assert.deepEqual(queens.B.scoutedRooms.scouted.assigned,[]);
+    assert.equal(queens.B.realm.remotes.scouted,undefined);
     assert.deepEqual(Memory.census.empireObject.remoteConflicts.R,['A','B']);
     assert.deepEqual(Memory.census.queenObject.A.remoteRooms.R.hauledSourceObject.s,['A']);
     Game.time++;
@@ -249,14 +250,14 @@ test('shared remote is scanned once per tick, then unknown without vision', () =
     Game.time++;
     Memory = JSON.parse(JSON.stringify(Memory));
     census();
-    const unseen = global.bombus.census.hives.A.remotes.R;
+    const unseen = global.bombus.census.queens.A.realm.remotes.R;
     assert.equal(unseen.lastSeen,101);
     assert.deepEqual(unseen.observation,{name:'R',visible:false});
     assert.equal(unseen.conflict,true);
 });
 
 test('inventory stays independent of mutable queues and preserves legacy spawn state', () => {
-    const room = hive('A',250);
+    const room = homeRoom('A',250);
     Game.spawns.second = {room,name:'second',spawning:true};
     const find = room.find;
     let threats = 0;
@@ -272,7 +273,11 @@ test('inventory stays independent of mutable queues and preserves legacy spawn s
         memory:{queen:'A',role:'worker',deliveryTargetID:'A',source:'Asrc'}};
     main.loop();
     const queen = Memory.census.queenObject.A;
-    const {home,workforce} = global.bombus.census.hives.A;
+    const {realm: {home}, colony, hive} = global.bombus.census.queens.A;
+    assert.deepEqual(hive.spawns,['A','second']);
+    assert.deepEqual(hive.idleSpawns,['A']);
+    assert.equal(hive.structures[0].id,'box');
+    assert.equal(hive.sites[0].id,'site');
     assert.equal(threats,1);
     assert.deepEqual(queen.inactiveSpawns,['A']);
     assert.deepEqual(queen.repairStructures,['box']);
@@ -281,13 +286,13 @@ test('inventory stays independent of mutable queues and preserves legacy spawn s
     assert.equal(home.assets[0].energy,70);
     assert.equal(home.drops[0].energy,25);
     assert.equal(home.sites[0].progress,20);
-    assert.equal(workforce.one.source,'Asrc');
+    assert.equal(colony.one.source,'Asrc');
     assert.equal(calls.length,1);
 });
 
 test('one failed inventory isolates its Queen and preserves orders across ticks', () => {
-    const room = hive('A');
-    hive('B');
+    const room = homeRoom('A');
+    homeRoom('B');
     const find = room.find;
     room.find = type => {
         if (type===FIND_SOURCES) throw Error('A scan failed');
@@ -296,7 +301,8 @@ test('one failed inventory isolates its Queen and preserves orders across ticks'
     Memory.census = {queenObject:{A:{imperialOrder:{type:'capture',target:'R'}}}};
     main.loop();
     assert.match(errors.shift(),/A\/census/);
-    assert.deepEqual(Memory.census.empireObject.failedHives,['A']);
+    assert.deepEqual(Memory.census.empireObject.failedQueens,['A']);
+    assert.deepEqual(Object.keys(global.bombus.census.queens),['B']);
     assert.deepEqual(Memory.census.empireObject.spawnlessRooms,[]);
     assert.deepEqual(Object.keys(Memory.census.queenObject),['B']);
     assert.deepEqual(calls.map(c=>c.memory.queen),['B']);
@@ -306,5 +312,34 @@ test('one failed inventory isolates its Queen and preserves orders across ticks'
     main.loop();
     assert.equal(Memory.census.queenObject.A.imperialOrder.target,'R');
     assert.deepEqual(Memory.census.deferred,{});
-    assert.deepEqual(Memory.census.empireObject.failedHives,[]);
+    assert.deepEqual(Memory.census.empireObject.failedQueens,[]);
+});
+
+test('Queen separates Realm, Colony and Hive from other imperial holdings', () => {
+    const home = homeRoom('A');
+    const find = home.find;
+    home.find = type => {
+        if (type === FIND_STRUCTURES) return [
+            {id:'controller',structureType:STRUCTURE_CONTROLLER,my:true},
+            {id:'road',structureType:STRUCTURE_ROAD},
+            {id:'enemy',structureType:STRUCTURE_TOWER,my:false}
+        ];
+        if (type === FIND_CONSTRUCTION_SITES) return [{id:'otherSite',my:false}];
+        return find(type);
+    };
+    Game.rooms.X = {name:'X',controller:{my:true}};
+    Game.creeps.miner = {room:{name:'R'},memory:{
+        queen:'A',role:'remoteHarvester',remoteRoom:'R',source:{id:'ore'}
+    }};
+    census();
+    const queen = global.bombus.census.queens.A;
+    assert.equal(queen.realm.home.name,'A');
+    assert.deepEqual(Object.keys(queen.realm.remotes),['R']);
+    assert.deepEqual(Memory.census.empireObject.spawnlessRooms,['X']);
+    assert.equal(queen.colony.miner.room,'R');
+    assert.equal(queen.colony.miner.source,'ore');
+    assert.deepEqual(queen.hive.structures.map(s=>s.id),['road']);
+    assert.deepEqual(queen.hive.sites,[]);
+    assert.equal(queen.realm.home.assets.length,3);
+    assert.deepEqual(Memory.census.queenObject.A.remoteRooms,{});
 });

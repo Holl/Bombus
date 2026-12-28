@@ -45,7 +45,7 @@ module.exports = function(queenName){
 module.exports.defend = defenseFunction;
 
 // All Queens share the same inventory method, before orders and actions.
-module.exports.observe = census.hiveCensus;
+module.exports.observe = census.queenCensus;
 
 function planSpawns(queenName, queenObj) {
     var phase = determineQueenPhase(queenName);
