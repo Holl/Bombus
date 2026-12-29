@@ -362,4 +362,5 @@ function forecastLifecycle(snapshot, horizon = 100) {
     };
 }
 
-module.exports = {assessBee, assessColony, forecastLifecycle};
+module.exports = {assessBee, assessColony, forecastLifecycle,
+    recommendStaffing:require('queen.staffing').recommend};

@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -44,7 +44,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.workforce.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -624,3 +624,32 @@ Each visible mapped source has one primary `status`, a `reason` and supporting `
 The map keeps one stock streak per Queen and source. Ground and container energy count together. A normal pile or ordinary decay alone does not establish a shortage. Empty stock, shared pickups, missing measurements, lost vision and skipped map ticks break the streak. No new room scans, pathfinding or persistent Memory are required.
 
 `distribution` is null without storage. With storage, inspect refill demand, stored energy and mobile Drones separately. A stocked store with open refill targets and no mobile Drone indicates a gap in that leg. Direct Worker deliveries may still serve those targets. A positive Drone delivery confirms activity without establishing adequate throughput.
+
+## 1B.4e — Staffing recommendations
+
+The Workforce Counselor publishes `snapshot.staffing` when the Scheduler has a fresh lifecycle forecast and Logistics diagnosis. The Queen still uses her existing spawn policy. Advice neither issues orders nor reserves energy, and disappears from the snapshot on skipped ticks.
+
+```js
+Object.entries(global.bombus.census.queens.E24S3.staffing.sources)
+    .map(([id, r]) => [id, r.role, r.legacyTarget, r.team.active, r.action, r.target, r.reason])
+```
+
+Each visible source has a proposed role (Worker, Collector with local storage, or remote Worker), the live policy quota and a team breakdown. `assigned` includes spawning and disabled Bees. `active` counts mobile carriers. `pendingCarry` is expected unboosted capacity at birth. `horizonCarry` projects capacity after pending births and all known departures in the lifecycle horizon, without allowing for travel. `team.next` gives the earliest departing mobile Bee and the lifecycle timing estimate for replacing her original design. Missing profiles or lifetimes prevent a firm recommendation.
+
+| Action | Interpretation |
+| --- | --- |
+| `restore` | Reopen an unserved pickup or distribution leg with one carrier. This is a minimum service estimate. |
+| `add` | A confirmed hauling bottleneck supports adding enough capacity to close today's gap. |
+| `replace` | Plan for capacity lost at the next departure, including the last active Drone on a working distribution leg. |
+| `letExpire` | Allow one natural retirement without replacement. Remaining capacity must cover current estimates and forecast departures. |
+| `hold` | Defer changes while demand is closed, service is adequate, or a Bee is spawning. |
+| `review` | Inspect production, movement, overlapping departures or body feasibility before changing staff. |
+| `observe` | Wait for better evidence. A same-tick accepted spawn defers new recommendations for its role until its assignment is visible. |
+
+For measured routes, divide required carrying capacity by observed load factor in each usable window. Round the larger result up. The long baseline requires at least 300 ticks of mining and route coverage and two completed trips. Retirement also requires recent trips, current production and no recorded endpoint waits or fallback. Reassess after each change. A closed Hive alone cannot justify letting a Bee expire.
+
+`target` counts mobile carriers after the proposed step. A null target leaves the decision open. Compare `deltaFromLegacy` against the quota, which ignores phase, recovery and remote authorization gates. `nextDecision` refers only to the earliest departure. `counts` includes the separate storage distribution leg when present.
+
+For additions, restoration and replacements, `options` compares homogeneous groups of existing body recipes that fit the room's energy capacity. The first option minimizes total energy, then spawn time, then headcount. `affordableNow` checks one body against ready energy. Replacement `latestStart` assumes serial production on one free spawn and the lifecycle minimum travel time, or spawn time alone when travel is unknown. Negative values signal possible lateness.
+
+The comparison assumes the measured trip pace continues. Body speed, traffic, roads, competing spawn jobs and other duties can change the outcome. Each proposal is independent. The Queen must reconcile shared resources before acting on multiple proposals.

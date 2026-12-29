@@ -87,9 +87,15 @@ module.exports.observe = function(name, index) {
         const assessed = scheduler.run('transport', name, () => db.guard(name + '/transport', () => {
             snapshot.logistics.transport = transport.assess(snapshot);
         }), {ready:measured && economicReady});
-        scheduler.run('diagnosis', name, () => db.guard(name + '/diagnosis', () => {
+        const diagnosed = scheduler.run('diagnosis', name, () => db.guard(name + '/diagnosis', () => {
             snapshot.logistics.diagnosis = bottlenecks.diagnose(snapshot);
         }), {ready:assessed});
+        scheduler.run('staffing', name, () => db.guard(name + '/staffing', () => {
+            const result = index.queenObject[name].spawnResult;
+            snapshot.staffing = workforce.recommendStaffing(snapshot, {
+                worker:noHaulers, remoteWorker:noHaulers, collector:noCollector, drone:noDrones
+            }, result && result.code === OK ? result.role : null);
+        }), {ready:diagnosed && lifecycleReady});
     });
     return snapshot;
 };

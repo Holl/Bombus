@@ -10,7 +10,7 @@ for (const key of [
     'FIND_DROPPED_RESOURCES','STRUCTURE_SPAWN','STRUCTURE_EXTENSION','STRUCTURE_TOWER',
     'STRUCTURE_CONTAINER','STRUCTURE_CONTROLLER','STRUCTURE_WALL','STRUCTURE_RAMPART','STRUCTURE_ROAD','MOVE','WORK','CARRY'
 ]) global[key] = key;
-Object.assign(global, {RESOURCE_ENERGY:'energy', ENERGY_DECAY:1000, REPAIR_COST:0.01, OK:0, ERR_NOT_ENOUGH_ENERGY:-6,
+Object.assign(global, {CARRY_CAPACITY:50, CREEP_SPAWN_TIME:3, RESOURCE_ENERGY:'energy', ENERGY_DECAY:1000, REPAIR_COST:0.01, OK:0, ERR_NOT_ENOUGH_ENERGY:-6,
     ERR_INVALID_ARGS:-10, ERR_NOT_IN_RANGE:-9, _: {difference:(a,b)=>a.filter(x=>!b.includes(x))}});
 global.BODYPART_COST = {MOVE:50, WORK:100, CARRY:50};
 const main = require('main');
@@ -369,6 +369,10 @@ test('Economist reconciles stock by resource without counting the spawn pool or 
     main.loop();
     const inv = global.bombus.census.queens.A.inventory;
     assert.equal(inv.complete,true);
+    const staffing = global.bombus.census.queens.A.staffing;
+    assert.equal(staffing.distribution.action,'restore');
+    assert.equal(staffing.distribution.options[0].cost,100);
+    assert.equal(JSON.stringify(Memory).includes('staffing'),false);
     assert.deepEqual(inv.spawn,{available:250,capacity:1300,deficit:1050});
     assert.deepEqual(inv.resources.energy,{spawn:250,storage:1000,terminal:50,container:90,
         tower:40,link:10,other:20,dropped:30,tombstone:8,ruin:12,cargo:0,total:1510});

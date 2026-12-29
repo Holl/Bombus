@@ -20,6 +20,20 @@ module.exports.minimumCost = function(role) {
     return getBody(role, 1).reduce((sum, part) => sum + BODYPART_COST[part], 0);
 };
 
+// Read the same body recipes as the live spawner without issuing an order.
+module.exports.haulingOptions = function(role, energyMax) {
+    const options = [];
+    for (let level = 1; level <= 4; level++) {
+        const body = getBody(role, level);
+        const cost = body.reduce((sum, part) => sum + BODYPART_COST[part], 0);
+        if (cost > energyMax) continue;
+        options.push({level, cost, spawnTicks:body.length * CREEP_SPAWN_TIME,
+            carry:body.filter(part => part === CARRY).length * CARRY_CAPACITY,
+            moves:body.filter(part => part === MOVE).length, parts:body.length});
+    }
+    return options;
+};
+
 function getBody(role, level){
     switch (role){
         case "starter": return getBody_Starter(level);
