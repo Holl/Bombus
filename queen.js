@@ -104,6 +104,9 @@ module.exports.observe = function(name, index) {
         scheduler.run('maintenance', name, () => db.guard(name + '/maintenance', () => {
             snapshot.realm.maintenance = runarchitect.maintenance(snapshot.realm.infrastructure);
         }), {ready:indexed});
+        scheduler.run('construction', name, () => db.guard(name + '/construction', () => {
+            snapshot.realm.construction = runarchitect.construction(snapshot.realm.infrastructure);
+        }), {ready:indexed});
     });
     return snapshot;
 };

@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.maintenance.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -750,3 +750,32 @@ These thresholds are advisory tuning choices. Urgent and soon lists put imminent
 - `decayEnergyPerTick` estimates ongoing natural wear at standard repair efficiency. It includes ramparts and distinguishes home and remote containers. [Road decay](https://github.com/screeps/engine/blob/master/src/processor/intents/roads/tick.js) scales with the same terrain multiplier as [road durability](https://github.com/screeps/engine/blob/master/src/processor/intents/creeps/build.js). The Architect derives it from maximum hits without reading terrain again.
 - `decay.failureIn` starts at the observed `ticksToDecay` and adds the remaining decay intervals until failure. This assumes no repairs, attacks or additional traffic effects. Traffic can shorten a road's lifespan. Missing timers leave the deadline null.
 - Check `complete`, `excludedRooms`, `summary.unknown` and `summary.missingTimers` before interpreting totals. Excluded remotes have a null summary. A skipped assessment leaves the whole report absent.
+
+## 1B.5c — Construction workload and forecasting
+
+The Architect tracks the work still open in each observed room. The Scheduler runs `construction` after the infrastructure inventory. The report is advisory and adds no room searches, site creation, persistent Memory or spending commitments.
+
+```js
+global.bombus.census.queens.E24S3.realm.construction.summary
+global.bombus.census.queens.E24S3.realm.construction.hive
+global.bombus.census.queens.E24S3.realm.construction.remotes
+```
+
+For each room, `sites` counts active construction sites. `total` and `progress` cover the known workload on those sites. `remaining` is their difference, measured in progress points. At standard build efficiency this is also the estimated energy remaining. Boosts can change actual spending. The Economist already counts home construction, so avoid adding it to obligations again. Check `byType` for the breakdown and `byId` for individual site progress, coordinates and the last observed work tick.
+
+### Measuring pace
+
+The Architect compares the same site across consecutive ticks. A newly observed site's existing progress sets a baseline. Each positive change contributes to `gained` for the preceding tick. A site in `completed` disappeared and a matching structure appeared on its tile. Its final remaining work contributes to that tick. Other vanished sites go in `disappeared` without completion credit. The measurements cover observed progress regardless of who contributed.
+
+The 100- and 1,500-tick windows in `rates` include ticks with no progress. Each has a sample count and progress per tick. A runtime reset, skipped assessment, loss of vision, invalid progress or entirely new queue starts a fresh baseline. An empty room keeps no rolling history.
+
+| Room status | Meaning |
+| --- | --- |
+| `idle` | No sites remain. Zero ticks of outstanding work and no predicted finish date. |
+| `observing` | Fewer than 10 consecutive progress comparisons. |
+| `waiting` | No progress yet in a window of 10–99 comparisons. |
+| `stalled` | No progress over the last 100 comparisons. |
+| `building` | Positive recent pace. Divide remaining work by that pace and round up for `ticksLeft`. Add the observation tick for `finishTick`. |
+| `incomplete` | One or more sites lack usable IDs or progress readings. Known subtotals remain visible. |
+
+The 10-sample warmup and 100-tick stall threshold are initial tuning choices. The forecast assumes the current queue and pace persist. For example, 1,300 progress points remaining at 10 per tick gives 130 ticks of work. When rooms build concurrently the Realm estimate uses the slowest room's completion time. It stays null if any active room lacks a forecast or a remote is excluded. Check `complete`, `excludedRooms` and `summary.unknown` for coverage. A complete inventory can still lack enough timing evidence for an estimate.

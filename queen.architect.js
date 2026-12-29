@@ -66,6 +66,7 @@ function inventory(snapshot) {
 }
 module.exports.inventory = inventory;
 module.exports.maintenance = require('queen.maintenance').assess;
+module.exports.construction = require('queen.construction').forecast;
 
 // Geography and purpose overlap. Road groups reference the same room records,
 // including the home stretch of the network, without adding them to totals twice.

@@ -475,6 +475,10 @@ test('Logistics, the Architect and reserves share one room scan', () => {
     assert.deepEqual(inventory.sources.Asrc,{x:8,y:8,containers:['box'],containerSites:['site']});
     assert.equal(inventory.byId.box.record.energy,1900);
     assert.equal(inventory.byId.site.record.progress,5);
+    assert.equal(q.realm.construction.hive.remaining,4995);
+    assert.equal(q.realm.construction.hive.remaining,q.forecast.hiveWork.construction);
+    assert.equal(q.realm.construction.hive.status,'observing');
+    assert.equal(JSON.stringify(Memory).includes('finishTick'),false);
     assert.equal(JSON.stringify(Memory).includes('infrastructure'),false);
     const route=q.logistics.sources.Asrc;
     assert.deepEqual(route.overflowTiles,['box']);
