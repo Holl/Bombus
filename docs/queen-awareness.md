@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -160,3 +160,34 @@ Game.creeps["BeeName"].body
 The cache checks part hits and boosts, total hits and spawning state on each assessment. Unchanged profiles are reused. Entries age out as the two tick maps rotate. A runtime reset simply triggers reconstruction. A Counselor error is isolated from the Queen's normal actions.
 
 A Bee ordinarily retains its birth specialization. Exceptional temporary duty remains a future option. Assessment never orders work, changes roles or evaluates reassignment candidates.
+
+## 1B.2b — Colony composition
+
+The Workforce Counselor builds a fresh summary during the same pass that assesses individual Bees. It lives beside the per-Bee Colony inventory in the tick snapshot. The summary never changes assignments, staffing or spawning. It is discarded on the next tick.
+
+Choose a Queen from `Object.keys(global.bombus.census.queens)` and substitute her name for W10N10.
+
+```js
+global.bombus.census.queens.W10N10.composition.totals
+global.bombus.census.queens.W10N10.composition.byRole
+global.bombus.census.queens.W10N10.composition.byAssignment
+global.bombus.census.queens.W10N10.composition.bySource
+global.bombus.census.queens.W10N10.composition.byAssignedRoom
+global.bombus.census.queens.W10N10.composition.byLocation
+```
+
+Each breakdown counts each member once. Adding the breakdowns together would count the Colony more than once.
+
+| Breakdown | Interpretation |
+| --- | --- |
+| `byRole` | Birth specialization from Bee Memory. |
+| `byAssignment` | Primary duty inferred from role and recorded targets. Workers, remote Workers and Collectors share the haul duty. A Carpenter has one maintenance duty even though she can both build and repair. |
+| `bySource` | Source ID recorded for mining or hauling. The `none` group covers everyone without such an ID. Visible sources appear even with zero assignments. An unseen source may still have assigned Bees. |
+| `byAssignedRoom` | Home for local roles, remote room for mining operations, target room for scouts, settlement and military missions. A mission destination does not extend the Realm. |
+| `byLocation` | Actual room occupied at observation time. A remote Worker delivering at home still serves the remote operation. |
+
+Each group reports `population` (spawned plus spawning), `spawned`, `spawning`, `damaged`, `unassessed` and `bodyCost`. Body cost sums original base prices including spawning Bees. A missing body contributes to headcount and unassessed count only. Missing required assignment information appears as `unknown`.
+
+`capabilities` sums physical potential across spawned members. `allocated` reports dedicated harvesting power, hauling capacity, Drone distribution capacity and upgrading power. For example, a Worker with one WORK and one CARRY part adds 2 potential harvest power and 50 cargo capacity. When assigned to haul from a source, she adds 50 to its allocated haul capacity and zero to its allocated harvest power. See `byAssignment.maintain.capabilities` for alternative uses of Carpenter labor.
+
+Assignments describe intended work. They do not guarantee a valid target, delivery or useful output. Measuring realized activity and energy flow is future work.

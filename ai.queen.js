@@ -49,7 +49,9 @@ module.exports.defend = defenseFunction;
 module.exports.observe = function(name, index) {
     const snapshot = census.queenCensus(name, index);
     // An advisory failure must not disable the Queen's action pass.
-    db.guard(name + '/workforce', () => workforce.assessColony(snapshot.colony));
+    db.guard(name + '/workforce', () => {
+        snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
+    });
     return snapshot;
 };
 

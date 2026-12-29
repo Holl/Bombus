@@ -146,7 +146,7 @@ function colonyCensus(name, index, queen) {
         const source = adopting ? (['worker','harvester'].includes(role) ? queen.localSources[0] : undefined)
             : m.source && (m.source.id || m.source);
         colony[beeName] = {
-            role, source, room: bee.room && bee.room.name, remoteRoom: m.remoteRoom,
+            role, source, room: bee.room && bee.room.name, remoteRoom: m.remoteRoom, targetRoom: m.targetRoom,
             energy: bee.store && bee.store.energy, spawning: !!bee.spawning, ttl: bee.ticksToLive
         };
         append(queen.bees, role, beeName);
