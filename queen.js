@@ -18,6 +18,7 @@ const reserves = require('queen.reserves');
 const economics = require('queen.forecast');
 const flows = require('queen.flows');
 const economist = require('queen.economist');
+const investments = require('queen.investments');
 const workforce = require('queen.workforce');
 var common = require('tools.commonFunctions');
 
@@ -114,6 +115,17 @@ module.exports.observe = function(name, index) {
         }), {ready:indexed});
     });
     return snapshot;
+};
+
+// Compare investments only after the treasury has reconciled commitments.
+module.exports.assessInvestments = function(snapshot) {
+    const {name, realm, contribution} = snapshot;
+    const ready = !!(realm.availability && realm.construction && realm.maintenance &&
+        snapshot.composition && contribution && contribution.local !== undefined);
+    scheduler.run('investments', name, () => db.guard(name + '/investments', () => {
+        const report = investments.assess(snapshot);
+        if (report) snapshot.investments = report;
+    }), {ready});
 };
 
 function planSpawns(queenName, queenObj) {

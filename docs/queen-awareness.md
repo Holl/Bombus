@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -798,3 +798,22 @@ global.bombus.census.queens.E24S3.realm.availability.remotes
 - **Source coverage.** `sources` describes adjacent containers, container sites, ground operation or missing information. Ground collection can be appropriate. The Queen evaluates the tradeoffs with her other Counselors.
 - **Remote boundaries.** Eligible remote rooms use level-zero limits where defined, without a Hive layout. Unknown, owned and contested rooms retain their coverage status and last sighting with null availability. Access rights, reservations and imperial investment approval are separate questions.
 - **Execution.** The Scheduler budgets `availability` after the current inventory. No additional room searches, pathfinding or persistent Memory are needed. A skipped pass leaves the report absent.
+
+## 1B.5e — Infrastructure investment assessment
+
+The Queen compares alternatives after the treasury reconciles imperial commitments. The Architect supplies gaps and workload, the Economist supplies the balance, and the Workforce Counselor supplies local build power and carrier capacity. Only the Queen decides whether and when to invest. This report issues no orders, ranks no projects and changes no commitments.
+
+Inspect a fresh report in the console with
+
+```js
+global.bombus.census.queens.E24S3.investments.hive.nextLevel
+```
+
+The CPU scheduler can defer this assessment when inputs or headroom are missing. It reuses the current census without another room scan or path search.
+
+- `funding.uncommitted` starts with movable energy left after protected reserves, home obligations and imperial commitments. Subtract remaining remote construction, remote repairs and rampart survival energy once to get `margin`. Future income is shown separately. Check `holds` for risks even with a positive balance. Incomplete coverage or invalid finances leave the margin unknown.
+- `hive.units` prices one structure per type with open controller capacity. `hive.layout` groups missing planned tiles by type and flags occupancy, boundary and quota issues. `hive.nextLevel` prices the entire additional quota per type at the next controller level. Each scenario starts from the same balance. They can overlap. A positive `marginAfter` says nothing about placement or priority.
+- `remotes[room].estimates` uses the same Realm balance and the Bees physically in that room. Unseen rooms retain observation status with no estimate.
+- `workTicks` assumes all local build power works continuously with energy supplied. `extraTicksAtPace` uses the last 100 ticks of observed progress during active construction. Both cover only the added work. An idle queue supplies no measured ETA.
+- `gain` gives gross spawn energy, spawn count or storage capacity where applicable. `breakEvenPerTick` spreads base cost over 1,500 ticks and adds baseline decay repairs. Roads use a base price before terrain. Hauling, traffic wear, operating costs and strategic benefits are outside this calculation.
+- `sources[id]` exposes ground loss and a container scenario for uncovered sources when capacity permits. With at least 300 ticks of production and route evidence, two trips and a known fleet without pending carriers, `ticksToSave` measures the cycle reduction needed after the next departure at observed production and loading. Zero means the remaining fleet could keep up at that pace. Missing evidence or no remaining carrier leaves it unknown. No road speedup is assumed.

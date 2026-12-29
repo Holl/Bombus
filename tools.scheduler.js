@@ -84,7 +84,7 @@ function run(task, owner, action, {urgent = false, ready = true} = {}) {
     if (!state) return ready && action();
     const key = owner ? owner + '/' + task : task;
     // Advisory tasks depend on fresh reports, including retries.
-    const interval = ['infrastructure','maintenance','construction','availability','routes','transport','diagnosis','staffing','forecast','reserve','treasury'].includes(task) ? 1 : state.row[task];
+    const interval = ['infrastructure','maintenance','construction','availability','investments','routes','transport','diagnosis','staffing','forecast','reserve','treasury'].includes(task) ? 1 : state.row[task];
     if (interval === undefined) throw new Error('Unknown scheduled task ' + task);
     const old = history.get(key) || {};
     const age = old.tick === undefined ? null : Game.time - old.tick;

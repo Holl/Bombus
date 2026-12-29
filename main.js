@@ -48,6 +48,10 @@ function runTick() {
         const census = global.bombus.census;
         census.treasury = treasury.summarize(census, Memory.census, Memory.bombusCommitments);
     }));
+    for (const name in global.bombus.census.queens) {
+        scheduler.afterCore(() => runQueen.assessInvestments(global.bombus.census.queens[name]));
+    }
+    scheduler.drain();
 }
 
 module.exports.loop = function () {
