@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var common = require('tools.commonFunctions');
 var db = require('tools.debug');
 var beeFunc = require('tools.beeFunctions')
@@ -13,7 +14,7 @@ module.exports = function(queenName){
         var beeName = captorBuilder[bee];
         var bee = Game.creeps[beeName];
         if(bee.room.name != bee.memory.targetRoom){
-            bee.moveByPath(beeFunc.pathAvoidingRooms(bee, bee.memory.targetRoom));
+            activity.act(bee, 'moveByPath', beeFunc.pathAvoidingRooms(bee, bee.memory.targetRoom));
         }
         else{
             var source = bee.pos.findClosestByPath(FIND_SOURCES);
@@ -25,10 +26,10 @@ module.exports = function(queenName){
             }
 
             if(bee.memory.status == 'empty') {
-                if(bee.harvest(source) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(source, {visualizePathStyle: {stroke: '#ffaa00'}, maxRooms: 1});
+                if(activity.act(bee, 'harvest', source) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', source, {visualizePathStyle: {stroke: '#ffaa00'}, maxRooms: 1});
                 }
-                else(bee.harvest(source));
+                else(activity.act(bee, 'harvest', source));
             }
             else if (bee.memory.status == 'full'){
                 var spawns = bee.room.find(FIND_STRUCTURES, {
@@ -40,17 +41,17 @@ module.exports = function(queenName){
 
                 if (constructs && constructs.length > 0){
 
-                    if(bee.build(constructs[0]) == ERR_NOT_IN_RANGE) {
-                        bee.moveTo(constructs[0], {visualizePathStyle: {stroke: '#ffffff'}, maxRooms: 1});
+                    if(activity.act(bee, 'build', constructs[0]) == ERR_NOT_IN_RANGE) {
+                        activity.act(bee, 'moveTo', constructs[0], {visualizePathStyle: {stroke: '#ffffff'}, maxRooms: 1});
                     }
                 }
                 else if(bee.memory.deliveryTargetID){
                     var deliveryID = bee.memory.deliveryTargetID;
                     var deliveryObj = Game.getObjectById(deliveryID);
-                    if(bee.transfer(deliveryObj, RESOURCE_ENERGY) == ERR_NOT_IN_RANGE) {
-                        bee.moveTo(deliveryObj, {maxRooms: 1});
+                    if(activity.act(bee, 'transfer', deliveryObj, RESOURCE_ENERGY) == ERR_NOT_IN_RANGE) {
+                        activity.act(bee, 'moveTo', deliveryObj, {maxRooms: 1});
                     }
-                    if(bee.transfer(deliveryObj, RESOURCE_ENERGY) == ERR_FULL){
+                    if(activity.act(bee, 'transfer', deliveryObj, RESOURCE_ENERGY) == ERR_FULL){
                         bee.memory.deliveryTargetID = '';
                     }
                 }

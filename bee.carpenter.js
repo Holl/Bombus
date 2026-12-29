@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var common = require('tools.commonFunctions');
 var db = require('tools.debug');
 var beeFunc = require('tools.beeFunctions')
@@ -21,8 +22,9 @@ module.exports = function(queenName, queenObj){
                     filter: s => s.structureType === STRUCTURE_CONTAINER && s.store.energy > 0
                 });
             delete ourBee.memory.pickupID;
-            if (target && ourBee.withdraw(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
-                ourBee.moveTo(target);
+            if (!target) activity.wait(ourBee, 'noPickupEnergy');
+            if (target && activity.act(ourBee, 'withdraw', target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+                activity.act(ourBee, 'moveTo', target);
             }
         }
         else{
@@ -30,8 +32,8 @@ module.exports = function(queenName, queenObj){
                 var storedTarget = Game.getObjectById(ourBee.memory.repairTarget);
                 if (storedTarget){
                     if (storedTarget.hits < storedTarget.hitsMax){
-                        ourBee.moveTo(storedTarget, {});
-                        ourBee.repair(storedTarget);
+                        activity.act(ourBee, 'moveTo', storedTarget, {});
+                        activity.act(ourBee, 'repair', storedTarget);
                     }
                     else{
                         if (repairArray.length > 0 && repairArray[0]){

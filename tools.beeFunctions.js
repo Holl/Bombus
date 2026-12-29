@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var db = require('tools.debug');
 var common = require('tools.commonFunctions');
 
@@ -8,40 +9,42 @@ module.exports = {
         if (bee.store.getFreeCapacity(RESOURCE_ENERGY)) {
             const sources = bee.room.find(FIND_SOURCES_ACTIVE);
             const source = bee.pos.findClosestByRange(sources);
-            if (source && bee.harvest(source) === ERR_NOT_IN_RANGE) bee.moveTo(source);
+            if (!source) activity.wait(bee, 'noActiveSource');
+            if (source && activity.act(bee, 'harvest', source) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', source);
         } else {
             const target = bee.pos.findClosestByRange(FIND_MY_STRUCTURES, {
                 filter: s => (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION)
                     && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
             });
-            if (target && bee.transfer(target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(target);
+            if (target && activity.act(bee, 'transfer', target, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', target);
             if (!target) common.upgradeController(bee);
         }
 	},
 	upgradeController(bee){
-	    if(bee.upgradeController(bee.room.controller, {maxRooms: 1}) == ERR_NOT_IN_RANGE) {
-	        bee.moveTo(bee.room.controller, {maxRooms: 1});
+	    if(activity.act(bee, 'upgradeController', bee.room.controller, {maxRooms: 1}) == ERR_NOT_IN_RANGE) {
+	        activity.act(bee, 'moveTo', bee.room.controller, {maxRooms: 1});
 	    }
 	},
     mineSource(bee, source) {
-        if (!source || bee.spawning) return;
+        if (bee.spawning) return;
+        if (!source) return activity.wait(bee, 'missingSource');
         const id = common.findContainerIDFromSource(source.id);
         const target = id && Game.getObjectById(id);
         if (target) {
             bee.memory.pickupID = target.id;
-            if (!bee.pos.isEqualTo(target.pos)) bee.moveTo(target, {range: 0});
+            if (!bee.pos.isEqualTo(target.pos)) activity.act(bee, 'moveTo', target, {range: 0});
         } else {
             delete bee.memory.pickupID;
-            if (!bee.pos.isNearTo(source)) bee.moveTo(source);
+            if (!bee.pos.isNearTo(source)) activity.act(bee, 'moveTo', source);
             else if (!bee.memory.retryContainer || Game.time >= bee.memory.retryContainer) {
                 bee.room.createConstructionSite(bee.pos.x, bee.pos.y, STRUCTURE_CONTAINER);
                 bee.memory.retryContainer = Game.time + 10;
             }
         }
-        bee.harvest(source);
+        activity.act(bee, 'harvest', source);
     },
     collectEnergy(bee, source) {
-        if (!source) return;
+        if (!source) return activity.wait(bee, 'missingSource');
         let container = bee.memory.pickupID && Game.getObjectById(bee.memory.pickupID);
         if (!container || container.structureType !== STRUCTURE_CONTAINER ||
             !container.store || !container.pos.isNearTo(source) || !container.store.energy) {
@@ -52,13 +55,14 @@ module.exports = {
         }
         if (container) {
             bee.memory.pickupID = container.id;
-            if (bee.withdraw(container, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(container);
+            if (activity.act(bee, 'withdraw', container, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', container);
             return;
         }
         const drop = source.pos.findInRange(FIND_DROPPED_RESOURCES, 1, {
             filter: r => r.resourceType === RESOURCE_ENERGY && r.amount > 0
         })[0];
-        if (drop && bee.pickup(drop) === ERR_NOT_IN_RANGE) bee.moveTo(drop);
+        if (!drop) activity.wait(bee, 'noPickupEnergy');
+        if (drop && activity.act(bee, 'pickup', drop) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', drop);
     },
     deliver(bee, queen) {
         let target = bee.memory.deliveryTargetID && Game.getObjectById(bee.memory.deliveryTargetID);
@@ -67,15 +71,18 @@ module.exports = {
             !target.store.getFreeCapacity(RESOURCE_ENERGY)) {
             delete bee.memory.deliveryTargetID;
             const need = queen.thirstyStructures[0];
-            if (!need) return false;
+            if (!need) {
+                activity.wait(bee, 'noDeliveryDemand');
+                return false;
+            }
             target = Game.getObjectById(need.id);
             if (!target) return false;
             bee.memory.deliveryTargetID = target.id;
             need.thirst -= bee.store.energy;
             if (need.thirst <= 0) queen.thirstyStructures.shift();
         }
-        const result = bee.transfer(target, RESOURCE_ENERGY);
-        if (result === ERR_NOT_IN_RANGE) bee.moveTo(target);
+        const result = activity.act(bee, 'transfer', target, RESOURCE_ENERGY);
+        if (result === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', target);
         else delete bee.memory.deliveryTargetID;
         return true;
     },
@@ -87,17 +94,17 @@ module.exports = {
         }
         if (!site) return false;
         bee.memory.constructionId = site.id;
-        const result = bee.build(site);
-        if (result === ERR_NOT_IN_RANGE) bee.moveTo(site);
+        const result = activity.act(bee, 'build', site);
+        if (result === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', site);
         else if (result !== OK) delete bee.memory.constructionId;
         return true;
     },
     reserveRoom(bee){
         if(bee.room.controller) {
-            if(bee.reserveController(bee.room.controller) == ERR_NOT_IN_RANGE) {
-                bee.moveTo(bee.room.controller);
+            if(activity.act(bee, 'reserveController', bee.room.controller) == ERR_NOT_IN_RANGE) {
+                activity.act(bee, 'moveTo', bee.room.controller);
             }
-            else if(bee.reserveController(bee.room.controller) == ERR_INVALID_TARGET){
+            else if(activity.act(bee, 'reserveController', bee.room.controller) == ERR_INVALID_TARGET){
                 console.log("I'm confused");
             }
         }

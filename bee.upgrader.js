@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var common = require('tools.commonFunctions');
 var db = require('tools.debug');
 var beeFunc = require('tools.beeFunctions')
@@ -14,7 +15,7 @@ module.exports = function(queenName){
         if (!bee.store.energy) {
             const storage = bee.room.storage;
             if (storage && storage.store.energy) {
-                if (bee.withdraw(storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(storage);
+                if (activity.act(bee, 'withdraw', storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', storage);
             } else {
                 beeFunc.collectEnergy(bee, Game.getObjectById(source));
             }
@@ -23,8 +24,8 @@ module.exports = function(queenName){
             common.upgradeController(bee);
             var signer = "Bombus A.I. at work";
             if (!(bee.room.controller.sign) || !(bee.room.controller.sign.text == signer)){
-                if(bee.signController(bee.room.controller, signer) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(bee.room.controller, {maxRooms: 1});
+                if(activity.act(bee, 'signController', bee.room.controller, signer) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', bee.room.controller, {maxRooms: 1});
                 }
             }
             

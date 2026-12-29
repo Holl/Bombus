@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var common = require('tools.commonFunctions');
 var db = require('tools.debug');
 var beeFunc = require('tools.beeFunctions')
@@ -13,14 +14,14 @@ module.exports = function(queenName){
         var beeName = captorArray[bee];
         var bee = Game.creeps[beeName];
         if(bee.room.name != bee.memory.targetRoom){
-            bee.moveByPath(beeFunc.pathAvoidingRooms(bee, bee.memory.targetRoom), {visualizePathStyle: {stroke: '#ffffff'}});
+            activity.act(bee, 'moveByPath', beeFunc.pathAvoidingRooms(bee, bee.memory.targetRoom), {visualizePathStyle: {stroke: '#ffffff'}});
         }
         else{
             if(bee.room.controller) {
-                if(bee.claimController(bee.room.controller) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(bee.room.controller);
+                if(activity.act(bee, 'claimController', bee.room.controller) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', bee.room.controller);
                 }
-                else if(bee.claimController(bee.room.controller) == ERR_INVALID_TARGET){
+                else if(activity.act(bee, 'claimController', bee.room.controller) == ERR_INVALID_TARGET){
                     if (bee.room.controller.owner.username == "KEVIN"){
                         var spawns = bee.room.find(FIND_STRUCTURES, {
                             filter: (structure) => {
@@ -38,7 +39,7 @@ module.exports = function(queenName){
                         }
                     } 
                     else{
-                        bee.attackController(bee.room.controller);
+                        activity.act(bee, 'attackController', bee.room.controller);
                     }  
                 }
             }

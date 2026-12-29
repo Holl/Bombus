@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var common = require('tools.commonFunctions');
 var db = require('tools.debug');
 var beeFunc = require('tools.beeFunctions');
@@ -13,15 +14,16 @@ module.exports = function(queenName){
         if(ourBee.memory.mission == "remote"){
             if (ourBee.memory.targetRoom){
                 if (ourBee.memory.targetRoom == currentRoomName){
-                    ourBee.moveTo(25,25,ourBee.memory.targetRoom);
+                    activity.act(ourBee, 'moveTo', 25,25,ourBee.memory.targetRoom);
                     var data = common.scoutSnapshot(currentRoomName);
+                    activity.scout(ourBee);
                     if(!Memory.census.queenObject[queenName].remoteRooms[currentRoomName]){
                         Memory.census.queenObject[queenName].remoteRooms[currentRoomName] = data;
                     }
                     ourBee.memory.targetRoom = null;
                 }
                 else {
-                    if (ourBee.moveTo(new RoomPosition(25,25,ourBee.memory.targetRoom), {maxRooms: 24, maxOps: 5000}) == ERR_NO_PATH){
+                    if (activity.act(ourBee, 'moveTo', new RoomPosition(25,25,ourBee.memory.targetRoom), {maxRooms: 24, maxOps: 5000}) == ERR_NO_PATH){
                         db.vLog("This doesn't work.")
                     }
                 }
@@ -41,13 +43,13 @@ module.exports = function(queenName){
                     }
                 }
                 if (queenCheck == false){
-                    ourBee.suicide();
+                    activity.act(ourBee, 'suicide');
                 }
                 if (completedCheck){
                     Memory.census.queenObject[queenName].remoteRooms[currentRoomName].armComplete = true;
-                    ourBee.suicide();
+                    activity.act(ourBee, 'suicide');
                 }
-                if (ourBee.moveTo(25,25,ourBee.memory.targetRoom, {}) == ERR_NO_PATH){
+                if (activity.act(ourBee, 'moveTo', 25,25,ourBee.memory.targetRoom, {}) == ERR_NO_PATH){
                     Memory.empress.scoutReports[ourBee.memory.targetRoom] = {
                         "reachable": false
                     }
@@ -57,8 +59,9 @@ module.exports = function(queenName){
         else if (ourBee.memory.mission == "expand"){
             if (ourBee.memory.targetRoom){
                 if (ourBee.memory.targetRoom == currentRoomName){
-                    ourBee.moveTo(25,25,ourBee.memory.targetRoom);
+                    activity.act(ourBee, 'moveTo', 25,25,ourBee.memory.targetRoom);
                     var data = common.scoutSnapshot(currentRoomName);
+                    activity.scout(ourBee);
                     if(!Memory.census.queenObject[ourBee.memory.queen].territoryObject[currentRoomName]){
                         Memory.census.queenObject[ourBee.memory.queen].territoryObject[currentRoomName] = data;
                         if (data.sources.length == 2){
@@ -73,8 +76,9 @@ module.exports = function(queenName){
                     removeRoomWhenScouted(currentRoomName, ourBee.memory.queen);
                     ourBee.memory.targetRoom = null;
                 } else if (!(currentRoomName in Memory.census.queenObject[ourBee.memory.queen].territoryObject) && Memory.census.queenObject[ourBee.memory.queen].imperialOrder.potentialTerritory.includes(currentRoomName)){
-                    ourBee.moveTo(25,25);
+                    activity.act(ourBee, 'moveTo', 25,25);
                     var data = common.scoutSnapshot(currentRoomName);
+                    activity.scout(ourBee);
                     if(!Memory.census.queenObject[ourBee.memory.queen].territoryObject[currentRoomName]){
                         Memory.census.queenObject[ourBee.memory.queen].territoryObject[currentRoomName] = data;
                         if (data.sources.length == 2){
@@ -116,10 +120,10 @@ module.exports = function(queenName){
                         ourBee.memory.targetRoom = null;
                     }
                     else if (scoutingRoute.length > 1){
-                        ourBee.moveByPath(beeFunc.pathAvoidingRooms(ourBee, scoutingRoute[1].room))
+                        activity.act(ourBee, 'moveByPath', beeFunc.pathAvoidingRooms(ourBee, scoutingRoute[1].room))
                     }
                     else{
-                        if(ourBee.moveTo(new RoomPosition(25,25,ourBee.memory.targetRoom), {visualizePathStyle: {stroke: 'white'}}) == -2){
+                        if(activity.act(ourBee, 'moveTo', new RoomPosition(25,25,ourBee.memory.targetRoom), {visualizePathStyle: {stroke: 'white'}}) == -2){
                             removeRoomWhenScouted(ourBee.memory.targetRoom, ourBee.memory.queen);
                             ourBee.memory.targetRoom = null;
                         }

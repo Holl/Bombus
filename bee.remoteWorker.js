@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var beeFunc = require('tools.beeFunctions');
 var common = require('tools.commonFunctions');
 
@@ -11,10 +12,10 @@ module.exports = function(queenName, queen) {
             const source = assignment && Game.getObjectById(assignment.id || assignment);
             if (source) beeFunc.collectEnergy(bee, source);
             else if (bee.memory.remoteRoom && bee.room.name !== bee.memory.remoteRoom) {
-                bee.moveTo(new RoomPosition(25, 25, bee.memory.remoteRoom));
-            }
+                activity.act(bee, 'moveTo', new RoomPosition(25, 25, bee.memory.remoteRoom));
+            } else activity.wait(bee, 'missingSource');
         } else if (!beeFunc.deliver(bee, queen)) {
-            if (bee.room.name !== queenName) bee.moveTo(new RoomPosition(25, 25, queenName));
+            if (bee.room.name !== queenName) activity.act(bee, 'moveTo', new RoomPosition(25, 25, queenName));
             else if (!beeFunc.buildSite(bee, queen)) common.upgradeController(bee);
         }
     }

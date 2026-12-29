@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -190,7 +190,7 @@ Each group reports `population` (spawned plus spawning), `spawned`, `spawning`, 
 
 `capabilities` sums physical potential across spawned members. `allocated` reports dedicated harvesting power, hauling capacity, Drone distribution capacity and upgrading power. For example, a Worker with one WORK and one CARRY part adds 2 potential harvest power and 50 cargo capacity. When assigned to haul from a source, she adds 50 to its allocated haul capacity and zero to its allocated harvest power. See `byAssignment.maintain.capabilities` for alternative uses of Carpenter labor.
 
-Assignments describe intended work. They do not guarantee a valid target, delivery or useful output. Measuring realized activity and energy flow is future work.
+Assignments describe intended work. They do not guarantee a valid target, delivery or useful output. See 1B.2d for observed activity. Energy accounting remains future work.
 
 ## 1B.2c — Lifecycle forecasting
 
@@ -235,3 +235,42 @@ For example, a Bee has 20 ticks left, needs 9 ticks to spawn and has 10 estimate
 Travel to a visible assigned source uses straight-line tile range allowing for spawn exit and source access. The estimate omits paths, terrain, fatigue and congestion. A missing destination or position yields `travelMin: null` and `spawnOnly: true`. These deadlines cover body creation only. Actual arrival can be later.
 
 `affordableNow` compares each body separately with current room energy. The simulation assumes energy is available for subsequent starts and ignores future income, competing requests and spawn speed effects. Bodies exceeding room capacity and jobs without known spawn availability are flagged and consume no simulated slot. Recheck these estimates against observed operations before using them in policy.
+
+## 1B.2d — Activity monitoring
+
+A Bee keeps her birth role and assignment. The activity monitor records what she attempts during the tick. It runs after the Queen and Captain issue orders. It cannot order work or reassign Bees.
+
+Choose names from the current Census. The first two expressions show current actions and the rest show recent history.
+
+```js
+global.bombus.census.queens.W10N10.activity.now
+global.bombus.census.queens.W10N10.colony["BeeName"].activity
+global.bombus.census.queens.W10N10.activity.recent
+global.bombus.census.queens.W10N10.activity.byRole.worker
+global.bombus.census.queens.W10N10.activity.recent.waits
+```
+
+### Reading one Bee
+
+- `type` is the primary activity this tick. `since` is the first consecutive tick with that type and reason. Method, return code and target ID or room are included when available.
+- Each Bee gets one primary activity. Spawning takes precedence, followed by a completed scout observation, an accepted work or combat command, travel, signing and waits. This keeps a move and a repair from counting as two Bee-ticks. Later commands of equal priority replace earlier ones.
+- `waiting` includes explicit obstacles such as no accessible energy at a pickup, a depleted source, no delivery demand, fatigue or a failed path. `idle` means no tracked activity was recorded. Selecting a target, an uninstrumented task or interrupted role code can also produce idle. Review the context before drawing staffing conclusions.
+- `previous` contains the preceding tick's classification and evidence. An accepted travel command with unchanged position is reclassified as waiting with reason `noMovement`. This alone does not establish congestion.
+
+### Reading the history
+
+Each living Bee contributes up to 100 completed, consecutive ticks. The first sample appears on the following tick. History lives in runtime memory and resets on a runtime restart, observation gap, role change or change of Queen. Dead Bees drop out of the summary. Totals describe the current population. New arrivals have fewer samples.
+
+| Field | Meaning |
+| --- | --- |
+| `samples` | Number of Bee-ticks included. |
+| `ticks` | Primary activity counts, including unconfirmed attempts. Counts sum to samples. |
+| `waits` | Breakdown of waiting ticks by reason. |
+| `confirmed` | Subset of ticks supported by matching room events or observed displacement. |
+| `evidence` | Counts by evidence type. Missing keys mean zero. |
+
+For example, 40 ticks of `noPickupEnergy` in 200 Worker samples means that 20% of the observed Worker time was spent waiting for pickup energy. Check source output and competing pickups before changing staffing. A confirmed harvesting tick counts once regardless of the amount harvested.
+
+The monitor reads [previous-tick room events](https://docs.screeps.com/api/#Room.getEventLog) only where needed and indexes them once per room. A matching action produces `event`. Movement yields `positionChanged` or `stationary`. Increased cargo after pickup is indirect evidence (`cargoIncreased`) and excluded from confirmed counts. Explicit waits, scouting, spawning and idle have `observed` status. Unsupported actions, missing room visibility and unmatched commands remain `unconfirmed`. The monitor does not estimate energy income from these counts.
+
+When adding a Bee command, use `activity.act(bee, 'methodName', ...args)` and register the method in `tools.activity.js`. The helper forwards the original arguments once and returns the game's result. Use `activity.wait(bee, reason)` for a known obstacle when no command is issued.

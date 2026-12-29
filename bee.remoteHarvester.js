@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var common = require('tools.commonFunctions');
 var db = require('tools.debug');
 var beeFunc = require('tools.beeFunctions')
@@ -17,7 +18,7 @@ module.exports = function(queenName){
             beeFunc.mineSource(beeObj, source)
         }
         else{
-            beeObj.moveTo(new RoomPosition(25,25,room), {visualizePathStyle:{}});
+            activity.act(beeObj, 'moveTo', new RoomPosition(25,25,room), {visualizePathStyle:{}});
         }
     }
 }

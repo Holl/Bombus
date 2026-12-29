@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var db = require('tools.debug');
 
 module.exports = {
@@ -25,12 +26,12 @@ module.exports = {
 		return array.every(item => obj.hasOwnProperty(item));
 	},
 	upgradeController(bee){
-	    if(bee.upgradeController(bee.room.controller) == ERR_NOT_IN_RANGE) {
-	        bee.moveTo(bee.room.controller);
+	    if(activity.act(bee, 'upgradeController', bee.room.controller) == ERR_NOT_IN_RANGE) {
+	        activity.act(bee, 'moveTo', bee.room.controller);
 	    }
 		else{
-			// bee.moveTo(bee.room.controller);
-			bee.signController(bee.room.controller, "Bombus AI");
+			// activity.act(bee, 'moveTo', bee.room.controller);
+			activity.act(bee, 'signController', bee.room.controller, "Bombus AI");
 		}
 	},
 	findContainerIDFromSource(sourceID){

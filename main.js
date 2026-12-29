@@ -10,6 +10,7 @@
 // Bombus AI is a screeps AI, designed as an imagined cluster of bee hives.
 
 var db = require('tools.debug');
+const activity = require('tools.activity');
 
 var runCensus = require('counselor.census');
 var runQueen = require('ai.queen')
@@ -31,5 +32,6 @@ module.exports.loop = function () {
         db.guard(name + '/queen', () => runQueen(name));
     }
     db.guard('captain', runCaptain);
+    db.guard('activity', () => activity.finish(global.bombus.census.queens));
     Memory.bombusStats = {tick: Game.time, cpu: Game.cpu.getUsed(), bucket: Game.cpu.bucket};
 };

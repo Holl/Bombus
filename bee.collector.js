@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var beeFunc = require('tools.beeFunctions');
 
 module.exports = function(queenName, queen) {
@@ -8,11 +9,11 @@ module.exports = function(queenName, queen) {
             delete bee.memory.deliveryTargetID;
             const assignment = bee.memory.source;
             const source = assignment && Game.getObjectById(assignment.id || assignment);
-            if (source) beeFunc.collectEnergy(bee, source);
+            beeFunc.collectEnergy(bee, source);
         } else {
             const storage = Game.rooms[queenName].storage;
             if (storage && storage.store.getFreeCapacity(RESOURCE_ENERGY)) {
-                if (bee.transfer(storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) bee.moveTo(storage);
+                if (activity.act(bee, 'transfer', storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', storage);
             } else beeFunc.deliver(bee, queen);
         }
     }

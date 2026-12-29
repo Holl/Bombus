@@ -1,3 +1,4 @@
+const activity = require('tools.activity');
 var db = require('tools.debug');
 
 module.exports = function(){
@@ -43,33 +44,33 @@ function swarmAttack(beeName, attackInfo){
     if (role == "tank"){
         if (targetRoom == currentRoomName){
             if (bee.hits < (bee.hitsMax*.6)){
-                bee.moveTo(new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
+                activity.act(bee, 'moveTo', new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
             }
             else{
                 if (bee.pos.x == 0){
-                    bee.move(RIGHT);
+                    activity.act(bee, 'move', RIGHT);
                 }
                 else if (bee.pos.y == 0){
-                    bee.move(UP)
+                    activity.act(bee, 'move', UP)
                 }
                 else if (bee.pos.y == 49){
-                    bee.move(DOWN)
+                    activity.act(bee, 'move', DOWN)
                 }
                 else if (bee.pos.x == 49){
-                    bee.move(LEFT)
+                    activity.act(bee, 'move', LEFT)
                 }
             }
         }
         else if (prepRoom == currentRoomName){
             if (bee.hits<bee.hitsMax){
-                bee.moveTo(new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
+                activity.act(bee, 'moveTo', new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
             }
             else{
-                bee.moveTo(new RoomPosition(25,25,targetRoom), {visualizePathStyle:{stroke:'red'}});
+                activity.act(bee, 'moveTo', new RoomPosition(25,25,targetRoom), {visualizePathStyle:{stroke:'red'}});
             }
         }
         else{
-            bee.moveTo(new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
+            activity.act(bee, 'moveTo', new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
         }
     }
     if (role == "healer"){
@@ -80,16 +81,16 @@ function swarmAttack(beeName, attackInfo){
                 }
             });
             if (target){
-                if(bee.heal(target) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
+                if(activity.act(bee, 'heal', target) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
                 }
             }
             else{
-                bee.moveTo(new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
+                activity.act(bee, 'moveTo', new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
             }
         }
         else{
-            bee.moveTo(new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
+            activity.act(bee, 'moveTo', new RoomPosition(prepRoomRally.x,prepRoomRally.y,prepRoom), {visualizePathStyle:{}});
         }
     }
 }
@@ -131,34 +132,34 @@ function rushAttack(beeName, attackInfo){
 
             if (spawns[0]){
                 console.log(spawns[0])
-                if(bee.attack(spawns[0]) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(spawns[0]);
+                if(activity.act(bee, 'attack', spawns[0]) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', spawns[0]);
                 }
             }
             else if (towers[0]){
                 console.log(towers[0])
-                if(bee.attack(towers[0]) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(towers[0]);
+                if(activity.act(bee, 'attack', towers[0]) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', towers[0]);
                 }
             }
             else if (extensions){
-                if(bee.attack(extensions) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(extensions);
+                if(activity.act(bee, 'attack', extensions) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', extensions);
                 }  
             }
             else if (storage){
-                if(bee.attack(storage) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(storage);
+                if(activity.act(bee, 'attack', storage) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', storage);
                 }  
             }
             else if (everythingElse){
-                if(bee.attack(everythingElse) == ERR_NOT_IN_RANGE) {
-                    bee.moveTo(everythingElse);
+                if(activity.act(bee, 'attack', everythingElse) == ERR_NOT_IN_RANGE) {
+                    activity.act(bee, 'moveTo', everythingElse);
                 }   
             }
         }
         else{
-            bee.moveTo(new RoomPosition(25,25,targetRoom), {visualizePathStyle:{stroke:'red'}});
+            activity.act(bee, 'moveTo', new RoomPosition(25,25,targetRoom), {visualizePathStyle:{stroke:'red'}});
         }
     }
 }
