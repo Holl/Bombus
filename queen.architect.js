@@ -4,6 +4,64 @@ module.exports = function(queenName){
 	levelUpConstruction(queenName);
 }
 
+// Index the Queen's home Census for the Architect. The level-up builder below
+// remains an independent action and never depends on this optional report.
+const functionsByType = {
+    spawn:'spawning', extension:'spawning',
+    road:'transport', container:'transport', link:'transport',
+    storage:'storage', terminal:'storage',
+    tower:'defense', rampart:'defense', constructedWall:'defense',
+    extractor:'industry', lab:'industry', factory:'industry', powerSpawn:'industry',
+    observer:'observation', nuker:'offense'
+};
+
+function group(index, key, kind, id) {
+    const entry = index[key] || (index[key] = {built:0, sites:0, structureIds:[], siteIds:[]});
+    entry[kind]++;
+    if (id) entry[kind === 'built' ? 'structureIds' : 'siteIds'].push(id);
+}
+
+module.exports.inventory = function(snapshot) {
+    const {hive, logistics, realm} = snapshot;
+    const home = realm.home;
+    const totals = {built:0, sites:0};
+    const byId = Object.create(null), byTile = Object.create(null);
+    const byType = Object.create(null), byFunction = Object.create(null);
+    const missing = {id:0, type:0, position:0};
+    function index(item, kind) {
+        const type = item.type || 'unknown';
+        const purpose = functionsByType[type] || 'other';
+        const id = item.id;
+        totals[kind]++;
+        group(byType, type, kind, id);
+        group(byFunction, purpose, kind, id);
+        if (!item.type) missing.type++;
+        if (!id) missing.id++;
+        else byId[id] = {kind, purpose, record:item};
+        if (!Number.isInteger(item.x) || !Number.isInteger(item.y)) {
+            missing.position++;
+        } else if (id) {
+            // Roads, ramparts and their underlying structures can share a tile.
+            const key = item.x + ',' + item.y;
+            (byTile[key] || (byTile[key] = [])).push(id);
+        }
+    }
+    for (const structure of hive.structures) index(structure, 'built');
+    for (const site of hive.sites) index(site, 'sites');
+
+    // Link source infrastructure without counting shared containers twice.
+    const sources = {};
+    for (const source of home.sources) {
+        const route = logistics.sources[source.id];
+        sources[source.id] = {x:source.x, y:source.y,
+            containers:route.containers.filter(id => byId[id]),
+            containerSites:route.sites.filter(id => byId[id])};
+    }
+    return {tick:logistics.tick, room:home.name, totals, byType, byFunction, byId, byTile,
+        missing, sources, controller:{id:home.controllerId, level:home.level,
+            x:home.controllerX, y:home.controllerY}};
+};
+
 // This is the functionality that adds contruction projects
 // once we level up.
 function levelUpConstruction(queenName){

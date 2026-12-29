@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -172,7 +172,7 @@ Memory.census.empireObject.failedQueens
 | `realm.remotes` | Remote operations indexed by room name, with observation, lastSeen, assigned Bee names and conflict status. |
 | `scoutedRooms` | Known rooms without current remote assignments. |
 | `colony` | Bees indexed by name, including role, source, current room, remote assignment, energy, spawning status and remaining life. |
-| `hive` | Home infrastructure, construction sites, spawn names, idle spawns and storage ID. Structural damage and energy are available on the structure records. |
+| `hive` | Home infrastructure, construction sites, spawn names, idle spawns and storage ID. Structural damage and energy are available on the structure records. The Architect adds the optional infrastructure index described in 1B.5a. |
 
 Census currently infers remote administration from living remote workers, harvesters and reservers. If the last assigned Bee dies, a recorded room appears under `scoutedRooms` until another assignment exists. A route inferred solely from a Bee disappears with that assignment. This observation rule does not change the Queen's stored mining orders. An assignment shared by multiple Queens or targeting an owned room raises a conflict for review. An unseen room has `visible: false` and no current stock readings. A null `lastSeen` means no recorded sighting.
 
@@ -653,3 +653,25 @@ For measured routes, divide required carrying capacity by observed load factor i
 For additions, restoration and replacements, `options` compares homogeneous groups of existing body recipes that fit the room's energy capacity. The first option minimizes total energy, then spawn time, then headcount. `affordableNow` checks one body against ready energy. Replacement `latestStart` assumes serial production on one free spawn and the lifecycle minimum travel time, or spawn time alone when travel is unknown. Negative values signal possible lateness.
 
 The comparison assumes the measured trip pace continues. Body speed, traffic, roads, competing spawn jobs and other duties can change the outcome. Each proposal is independent. The Queen must reconcile shared resources before acting on multiple proposals.
+
+## 1B.5a — Hive infrastructure inventory
+
+The Architect indexes the Queen's physical home base in `hive.infrastructure`. The Census supplies home structures and sites. Logistics supplies the source connections. Remote infrastructure remains in `realm.remotes` and the Realm supply map. The controller and sources are landmarks outside the building count.
+
+Run each expression separately in the Screeps console. Substitute your Queen's room name and a tile of interest.
+
+```js
+global.bombus.census.queens.E24S3.hive.infrastructure.totals
+global.bombus.census.queens.E24S3.hive.infrastructure.byType.extension
+global.bombus.census.queens.E24S3.hive.infrastructure.byFunction.defense
+global.bombus.census.queens.E24S3.hive.infrastructure.byTile['25,25']
+global.bombus.census.queens.E24S3.hive.infrastructure.sources
+```
+
+- `totals.built` and `totals.sites` separate standing structures from unfinished sites. The Census includes owned structures and local roads, containers and constructed walls. It excludes foreign sites and hostile owned structures.
+- `byType` uses Screeps structure types. `byFunction` assigns one primary purpose per object for counting. The groups are spawning, transport, storage, defense, industry, observation, offense and other. A tower counts under defense even if it also repairs. Only observed groups appear.
+- Each group has `built`, `sites`, `structureIds` and `siteIds`. Look up any ID in `byId` for its kind, purpose and read-only Census `record`. These records include coordinates, durability and stored resources or construction progress where applicable.
+- `byTile['x,y']` lists every observed ID at that location. A rampart can share a tile with another structure. The `missing` counters flag incomplete observations. An object without a position still contributes to totals.
+- `controller` records ID, level and location. Each entry in `sources` gives coordinates, adjacent container IDs and container site IDs. A shared container can appear under two sources but counts once in totals.
+
+The Scheduler measures `infrastructure` separately from the existing `architect` level-up action. The index uses the current tick's snapshot, adds no room searches and writes no persistent Memory. A skipped supply map or insufficient CPU can leave the index absent. Raw Census records remain available. Repair priorities, completion forecasts and new building decisions are outside this inventory.

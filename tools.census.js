@@ -140,6 +140,8 @@ function roomCensus(name, index) {
             energy:r.resourceType === RESOURCE_ENERGY ? r.amount : 0}));
     return index.rooms[name] = {
         name, visible: true, lastSeen: index.tick, sources, assets, demand, sites, drops,
+        controllerX: controller && controller.pos && controller.pos.x,
+        controllerY: controller && controller.pos && controller.pos.y,
         controllerId: controller && controller.id, level: controller && controller.level, downgrade: controller && controller.ticksToDowngrade,
         owner: controller && controller.owner && controller.owner.username,
         energyNow: room.energyAvailable, energyMax: room.energyCapacityAvailable,

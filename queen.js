@@ -96,6 +96,9 @@ module.exports.observe = function(name, index) {
                 worker:noHaulers, remoteWorker:noHaulers, collector:noCollector, drone:noDrones
             }, result && result.code === OK ? result.role : null);
         }), {ready:diagnosed && lifecycleReady});
+        scheduler.run('infrastructure', name, () => db.guard(name + '/infrastructure', () => {
+            snapshot.hive.infrastructure = runarchitect.inventory(snapshot);
+        }), {ready:mapped});
     });
     return snapshot;
 };

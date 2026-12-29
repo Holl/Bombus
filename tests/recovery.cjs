@@ -444,8 +444,10 @@ test('a failed salvage scan leaves workforce reporting and game actions intact',
     assert.ok(global.bombus.census.queens.A.composition);
 });
 
-test('Census supplies one room scan for Logistics and the Queen reserve', () => {
+test('Logistics, the Architect and reserves share one room scan', () => {
     const room = homeRoom('A');
+    room.controller.id='control';
+    room.controller.pos={x:0,y:48};
     const find = room.find;
     const counts = {};
     room.find = kind => {
@@ -462,6 +464,13 @@ test('Census supplies one room scan for Logistics and the Queen reserve', () => 
         memory:{queen:'A',role:'worker',source:'Asrc',deliveryTargetID:'A'}};
     main.loop();
     const q=global.bombus.census.queens.A;
+    const inventory=q.hive.infrastructure;
+    assert.deepEqual(inventory.totals,{built:1,sites:1});
+    assert.deepEqual(inventory.controller,{id:'control',level:1,x:0,y:48});
+    assert.deepEqual(inventory.sources.Asrc,{x:8,y:8,containers:['box'],containerSites:['site']});
+    assert.equal(inventory.byId.box.record.energy,1900);
+    assert.equal(inventory.byId.site.record.progress,5);
+    assert.equal(JSON.stringify(Memory).includes('infrastructure'),false);
     const route=q.logistics.sources.Asrc;
     assert.deepEqual(route.overflowTiles,['box']);
     assert.deepEqual(route.sites,['site']);
