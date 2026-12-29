@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -191,3 +191,47 @@ Each group reports `population` (spawned plus spawning), `spawned`, `spawning`, 
 `capabilities` sums physical potential across spawned members. `allocated` reports dedicated harvesting power, hauling capacity, Drone distribution capacity and upgrading power. For example, a Worker with one WORK and one CARRY part adds 2 potential harvest power and 50 cargo capacity. When assigned to haul from a source, she adds 50 to its allocated haul capacity and zero to its allocated harvest power. See `byAssignment.maintain.capabilities` for alternative uses of Carpenter labor.
 
 Assignments describe intended work. They do not guarantee a valid target, delivery or useful output. Measuring realized activity and energy flow is future work.
+
+## 1B.2c — Lifecycle forecasting
+
+During observation the Workforce Counselor asks what it would cost to maintain the current Colony if every fully spawned Bee were replaced once with an identical body. This scenario does not decide whether a job is still needed, authorize spawning or reserve energy. The Queen continues to use her existing spawning policy.
+
+Choose a Queen from `Object.keys(global.bombus.census.queens)`. Substitute her room for W10N10 below.
+
+```js
+global.bombus.census.queens.W10N10.lifecycle.summary
+global.bombus.census.queens.W10N10.lifecycle.expiring
+global.bombus.census.queens.W10N10.lifecycle.departures.slice(0, 5)
+global.bombus.census.queens.W10N10.lifecycle.replacements.filter(job => job.risk)
+```
+
+### What the Queen stands to lose
+
+- `departures` orders Bees by remaining life. Each row includes the expected expiry tick, assigned room, source and effective capabilities lost if the Bee dies in its present condition. The forecast assumes no renewal, healing or early death.
+- `expiring` summarizes the Bees with at most `horizon` ticks left, including allocated capacity and base body cost. The default 100 ticks is a reporting window only. The full departure list and replacement simulation cover all known lifetimes.
+- `spawning` identifies pending Bees. Their spawns remain occupied for the current job's remaining duration. They do not contribute active capacity or replacement demand. Current jobs are not matched to retiring Bees, so a replacement already in progress may cover a projected loss.
+- `unknownLifetime` lists spawned Bees without a usable TTL. They contribute known maintenance costs but receive no deadline. `unassessed` identifies missing physical profiles. Their known expiry dates remain visible without inventing costs or capabilities.
+
+### Reading the summary
+
+| Field | Interpretation |
+| --- | --- |
+| `averageTTL` | Mean remaining life in ticks among spawned Bees with known lifetimes. |
+| `replacementCost` | Energy to rebuild every assessed, fully spawned body once, excluding boosts. |
+| `energyPerTick` | Sum of body cost divided by nominal lifespan for each assessed, spawned Bee. |
+| `spawnTicksPerTick` | Sum of nominal spawn duration divided by lifespan. A value of 1 consumes one spawn continuously on average. |
+| `spawnLoad` | Nominal spawn demand divided by active spawn count. Multiply by 100 for a percentage. Values above 1 indicate insufficient sustained capacity. Null means no active spawn. |
+| `dueNow` | Replacements whose estimated latest start is this tick or earlier. |
+| `atRisk` | Jobs blocked, late in the simulation or unaffordable at a deadline of zero. A future deadline can be at risk because earlier jobs occupy the spawn. |
+
+Body lifetime uses [Screeps constants](https://docs.screeps.com/api/#Constants) for regular and CLAIM bodies. Existing damage does not discount replacement cost. The rates describe steady demand, not measured spending or historical spawn utilization.
+
+### Reading a replacement estimate
+
+The simulation sorts by estimated latest start using minimum travel across active spawns. It uses the earliest available spawn, preferring shorter travel on ties, and permits one new start per Queen per tick. It recomputes each deadline for the chosen spawn. The queue is a hypothetical capacity test, so it can schedule work earlier than needed.
+
+For example, a Bee has 20 ticks left, needs 9 ticks to spawn and has 10 estimated travel ticks. Its `latestStart` is 1 tick from now. If its spawn stays occupied for 5 ticks, `startIn` is 5 and `slack` is −4. Negative slack indicates a potential coverage gap. `expiresAt` in the departure list is absolute. Queue times are relative to the observation tick.
+
+Travel to a visible assigned source uses straight-line tile range allowing for spawn exit and source access. The estimate omits paths, terrain, fatigue and congestion. A missing destination or position yields `travelMin: null` and `spawnOnly: true`. These deadlines cover body creation only. Actual arrival can be later.
+
+`affordableNow` compares each body separately with current room energy. The simulation assumes energy is available for subsequent starts and ignores future income, competing requests and spawn speed effects. Bodies exceeding room capacity and jobs without known spawn availability are flagged and consume no simulated slot. Recheck these estimates against observed operations before using them in policy.

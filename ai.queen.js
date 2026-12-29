@@ -52,6 +52,11 @@ module.exports.observe = function(name, index) {
     db.guard(name + '/workforce', () => {
         snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
     });
+    if (snapshot.composition) {
+        db.guard(name + '/lifecycle', () => {
+            snapshot.lifecycle = workforce.forecastLifecycle(snapshot);
+        });
+    }
     return snapshot;
 };
 
