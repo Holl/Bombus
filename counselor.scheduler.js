@@ -83,7 +83,8 @@ function drain() {
 function run(task, owner, action, {urgent = false, ready = true} = {}) {
     if (!state) return ready && action();
     const key = owner ? owner + '/' + task : task;
-    const interval = state.row[task];
+    // Forecast eligibility follows actual same-tick inputs, including retries.
+    const interval = task === 'forecast' ? 1 : state.row[task];
     if (interval === undefined) throw new Error('Unknown scheduled task ' + task);
     const old = history.get(key) || {};
     const age = old.tick === undefined ? null : Game.time - old.tick;

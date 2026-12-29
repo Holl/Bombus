@@ -103,6 +103,7 @@ function measure(old, now) {
         }
     }
     flow.spent = Object.values(spend).reduce((sum, n) => sum + n, 0);
+    flow.spawnSpent = spend.spawn;
     flow.operatingNet = flow.harvested + flow.imports - flow.exports - flow.spent;
     flow.decayEstimate = old.decayEstimate;
     flow.net = flow.operatingNet - flow.decayEstimate;
@@ -113,7 +114,7 @@ function measure(old, now) {
 
 // Update both rolling windows in constant time, sharing the same sample ring.
 const windows = [100, 1500];
-const keys = ['harvested','imports','exports','spent','operatingNet','decayEstimate','net','stockChange','unexplained',
+const keys = ['harvested','imports','exports','spent','spawnSpent','operatingNet','decayEstimate','net','stockChange','unexplained',
     'delivered','withdrawn','pickupEstimate'];
 function trends(history, tick, flow) {
     const slot = tick % windows[1];

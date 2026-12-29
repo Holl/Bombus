@@ -10,6 +10,7 @@ var creepCreator = require('counselor.beeSpawner');
 var db = require('tools.debug');
 const census = require('counselor.census');
 const scheduler = require('counselor.scheduler');
+const economics = require('counselor.forecast');
 const flows = require('counselor.flows');
 const economist = require('counselor.economist');
 const workforce = require('counselor.workforce');
@@ -56,16 +57,19 @@ module.exports.observe = function(name, index) {
     const snapshot = scheduler.measure('queenCensus', () => census.queenCensus(name, index));
     scheduler.afterCore(() => {
         if (index.queens[name] !== snapshot) return;
-        scheduler.run('economist', name, () => db.guard(name + '/economist', () => {
+        const economicReady = scheduler.run('economist', name, () => db.guard(name + '/economist', () => {
             snapshot.inventory = economist.inventory(snapshot, index.tick);
             snapshot.flows = flows.observe(snapshot);
         }));
         const ready = scheduler.run('workforce', name, () => db.guard(name + '/workforce', () => {
             snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
         }));
-        scheduler.run('lifecycle', name, () => db.guard(name + '/lifecycle', () => {
+        const lifecycleReady = scheduler.run('lifecycle', name, () => db.guard(name + '/lifecycle', () => {
             snapshot.lifecycle = workforce.forecastLifecycle(snapshot);
         }), {ready});
+        scheduler.run('forecast', name, () => db.guard(name + '/forecast', () => {
+            snapshot.forecast = economics.forecast(snapshot);
+        }), {ready:economicReady && lifecycleReady});
     });
     return snapshot;
 };

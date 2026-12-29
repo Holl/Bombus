@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. The sections on staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. The sections on staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -358,3 +358,45 @@ The report's tick is the closing observation. `last.tick` is the action tick. Ac
 A first reading or a gap starts a baseline. An incomplete inventory, changed room coverage or unavailable log suspends comparison. These cases have a null last interval and null trends. A skipped Economist task leaves no flows field. Consecutive readings are required, so sustained restricted or critical scheduling provides inventory snapshots only.
 
 The 100- and 1,500-tick windows report the actual number of consecutive samples and rates in energy per tick, including harvest by source. Quiet ticks count. Missing ticks never enter the average as zero. Both windows share a bounded runtime buffer per Queen. Trends restart after a gap, invalid interval or runtime reset. No flow history enters Memory.
+
+## 1B.3c — Economic obligations and forecasting
+
+The Economist combines the current lifecycle scenario and resource inventory when both ran successfully this tick. The Scheduler checks the remaining CPU budget again for `forecast`. A skipped forecast is absent from the rebuilt snapshot. The report is advisory and stays out of Memory. It changes no spending, spawning, staffing, commitments or seasons.
+
+Inspect a Queen's report with these individual console expressions. Replace E24S3 with her room name.
+
+```js
+JSON.stringify(global.bombus.census.queens.E24S3.forecast.funding)
+JSON.stringify(global.bombus.census.queens.E24S3.forecast.deadlines.slice(0, 3))
+JSON.stringify(global.bombus.census.queens.E24S3.forecast.windows)
+JSON.stringify(global.bombus.census.queens.E24S3.forecast.rate)
+JSON.stringify(global.bombus.census.queens.E24S3.forecast.hiveWork)
+JSON.stringify(global.bombus.scheduler.tasks['E24S3/forecast'])
+```
+
+### Replacement obligations
+
+Each fully assessed, active Bee with a known lifetime contributes one identical replacement, charged at its estimated latest start. This scenario assumes current roles continue. It does not predict second generations or match pending spawns to retiring Bees. The deadlines retain lifecycle risks and travel uncertainty. A blocked body still counts toward demand. Overdue costs fall due now. The original lifecycle queue stays intact.
+
+The cumulative windows cover now, 100, 500 and 1,500 ticks. Never sum these overlapping windows. `cost` and `count` cover known deadlines. `atRisk` counts lifecycle warnings. `maintenancePerTick` is steady-state replacement demand for comparison only.
+
+- `funding.ready` covers the spawn and extension pool. `readyShortfallNow` compares all costs due now with that pool.
+- `funding.stored` covers home containers, storage and terminal energy. The opening balance assumes these stores can be hauled. It excludes remote stock, drops, salvage, Bee cargo, defense stores and other dedicated structures.
+- `shortfallWithoutIncome` compares cumulative replacement cost with that opening balance alone. It assumes no other spending or income.
+- `firstUnfundedDeadlineIn` and `peakDeadlineShortfall` flag gaps at individual deadlines even if later income restores a positive balance. A null first deadline means no known gap in the evaluated intervals. Check projection coverage before relying on it.
+
+### Income scenario
+
+After at least 100 consecutive observations, use up to 1,500 ticks of measured rates. Remove historical spawning from spending before applying future replacement costs. Exclude imports, exports and unexplained gains. Carry forward negative average unexplained changes and estimated ground decay.
+
+```text
+running costs = average spent - average spawn spending
+rate = harvest - running costs - estimated decay + min(0, average unexplained change)
+projected balance = opening + ticks × rate - cumulative replacement cost
+```
+
+The scenario assumes the observed Realm harvest can reach the Hive and current production and non-spawn spending continue. The result can be negative. It cannot establish timely delivery, available spawn time or safe surplus. Future balances stay null during warmup, after gaps or when inventory, active body assessments or lifetimes are incomplete. Known costs remain visible. `complete` covers inventory and workforce inputs. Check `rate.samples` separately for history.
+
+### Unscheduled Hive work
+
+`hiveWork` estimates remaining construction energy at standard efficiency and ordinary repair costs rounded up per structure using [REPAIR_COST](https://docs.screeps.com/api/#Constants). It lists sites with missing progress data and counts damaged fortifications separately because their target strength is undecided. Tower refill is a transfer need. Controller downgrade time is a deadline in ticks. Neither is a scheduled energy bill. Backlog costs stay separate because the observed spending rate already includes ongoing work.

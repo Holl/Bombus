@@ -97,7 +97,9 @@ test('spawning charges a confirmed body once, even when the spawn stays busy',()
     assert.equal(advance().last.spent,0);
     Game.spawns.A.spawning={name:'new'};
     Game.creeps.new={body:[{type:'work'},{type:'move'}]};
-    assert.equal(advance(-150).last.spend.spawn,150);
+    const charged=advance(-150);
+    assert.equal(charged.last.spend.spawn,150);
+    assert.equal(charged.trends[1500].perTick.spawnSpent,75);
     assert.equal(advance().last.spend.spawn,0);
     assert.equal(advance().last.unexplained,0);
 });
@@ -148,4 +150,33 @@ test('decay uses opening energy per pile and exposes the remaining discrepancy',
     assert.equal(report.last.net,-3);
     assert.equal(report.last.unexplained,1);
     assert.equal(advance().trends[100].perTick.decayEstimate,1.5);
+});
+
+test('Economist starts projecting at 100 real intervals and removes past spawn costs',()=>{
+    const {forecast}=require('../counselor.forecast.js');
+    a.realm.home.demand=[];
+    a.hive.sites=[];
+    a.hive.structures=[];
+    a.inventory.spawn={available:300};
+    a.inventory.rooms.A.energy={storage:700,terminal:0,container:0};
+    a.lifecycle={replacements:[{name:'A',role:'worker',latestStart:100,cost:150}],
+        summary:{energyPerTick:0.1},unknownLifetime:[],unassessed:[]};
+    flows.observe(a);
+    logs.A=[{objectId:'A',event:EVENT_HARVEST,data:{targetId:'Asrc',amount:4}},
+        {objectId:'A',event:EVENT_UPGRADE_CONTROLLER,data:{energySpent:1}}];
+    Game.creeps.new={body:[{type:'work'},{type:'move'}]};
+    for (let i=1;i<=100;i++) {
+        Game.spawns.A.spawning=i<=6 ? {name:'new'} : null;
+        a.flows=advance(i===1 ? -147 : 3);
+        a.inventory.rooms.A.energy.storage=a.inventory.resources.energy.total-300;
+        if (i===99) assert.equal(forecast(a).windows[100].projectedBalance,null);
+    }
+    const result=forecast(a);
+    assert.equal(result.rate.samples,100);
+    assert.equal(result.rate.perTick,3);
+    assert.equal(result.funding.opening,1150);
+    assert.equal(result.windows[100].projectedBalance,1300);
+    Game.time++;
+    a.flows=advance();
+    assert.equal(forecast(a).windows[100].projectedBalance,null);
 });

@@ -178,10 +178,14 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     Game.spawns.home={room,spawning:{remainingTime:5}};
     main.loop();
     assert.equal(global.bombus.census.queens.A.lifecycle.tick,100);
+    assert.equal(global.bombus.census.queens.A.forecast.tick,100);
+    assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'ran');
     Game.time++;
     used=102;
     main.loop();
     assert.equal(global.bombus.census.queens.A.lifecycle,undefined);
+    assert.equal(global.bombus.census.queens.A.forecast,undefined);
+    assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'dependency');
     assert.equal(global.bombus.scheduler.tasks['A/workforce'].status,'budget');
     assert.equal(global.bombus.scheduler.tasks['A/lifecycle'].age,1);
     Game.time++;
@@ -194,6 +198,8 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     Game.cpu.bucket=10000;
     main.loop();
     assert.equal(global.bombus.census.queens.A.lifecycle.tick,103);
+    assert.equal(global.bombus.census.queens.A.forecast.tick,103);
+    assert.equal(JSON.stringify(Memory).includes('forecast'),false);
     assert.equal(global.bombus.scheduler.tasks.empress.status,'ran');
     assert.equal(global.bombus.scheduler.systems.workforce.calls,1);
 });
