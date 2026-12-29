@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -576,3 +576,24 @@ Each source ID groups its Workers, remote Workers or Collectors. The storage ID 
 - A changed assignment, replaced Bee or missing observation breaks trip continuity. An established remote route can continue while its source room is unseen. Gaps in route coverage reset its windows. All history is bounded and clears on runtime reset. The Scheduler may skip this analysis to protect core work.
 
 These observations leave staffing, Bee orders and economic accounting unchanged.
+
+## 1B.4c — Transportation demand
+
+The Queen uses `tools.transport.js` to compare the energy her Realm produces with the carrying capacity assigned to each visible source. The Scheduler runs it after the Economist and route measurements. It reuses those observations without pathfinding, new scans or persistent history.
+
+```js
+Object.entries(global.bombus.census.queens.E24S3.logistics.transport.sources)
+    .map(([id, s]) => [id, s.availableCarry, s.destinationOpen, s[1500]])
+```
+
+Each source has independent 100- and 1,500-tick estimates. Check `samples`, `routeTicks` and `trips` before drawing conclusions. Both windows can be shorter after a reset. The short window can show bursts of mining or idle periods during regeneration.
+
+- `minedPerTick` uses the Economist's `perTick.minedBySource` for dedicated Harvesters, including remote Harvesters. Self-supplying Bees still contribute to total harvest. Ground decay and stored backlogs do not change this production rate.
+- `availableCarry` sums working carrying capacity of assigned mobile Workers, remote Workers and Collectors. Spawning Bees and immobile Bees contribute zero. If any active profile is missing, `knownCarry` is a lower bound and `unknown` lists the Bees. Drones serve a separate leg from storage.
+- `cycleTicks` averages complete trips after subtracting explicit pickup and delivery waits recorded within those trips (`tripWait`). It retains travel delays and time spent making split deliveries. The original elapsed trip measurements remain available in `performance`.
+- `requiredCarry = minedPerTick × cycleTicks`. A positive `carryGap = requiredCarry − availableCarry` indicates a theoretical shortfall at full loads. A negative gap indicates spare capacity under the same assumptions. Neither is a spawn order.
+- `maxCycleTicks = availableCarry / minedPerTick` gives the longest average cycle the current fleet could sustain at full loads. This is available even before the first trip closes if production is positive. Without a measured cycle, required capacity and the gap stay null.
+- `fullLoadPerTick` estimates throughput at full loads and the observed average pace. Compare with actual `deliveredPerTick` and `loadFactor`. Different Bee speeds and destinations can make that average imprecise.
+- `destinationOpen` reports current refill demand or accessible storage space for an assigned Collector. An unknown storage reading can leave it null. The Hive's `refillFree` is shared across routes. When destinations are full, a theoretical gap alone cannot justify more hauling.
+
+Example: at 10 energy per tick, 200 assigned capacity supports a 20-tick cycle. An 80-tick cycle requires 800 capacity, leaving a gap of 600. Staffing and bottleneck diagnosis remain separate decisions.

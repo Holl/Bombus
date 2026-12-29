@@ -40,6 +40,7 @@ test('split deliveries close at the next pickup, with waits and actual movement 
     step(0,'pickup','pile',{reason:'noPickupEnergy'});
     const r=step(20,null,null,{evidence:'cargoIncreased',amount:20})[100];
     assert.equal(r.trips,1);
+    assert.equal(r.tripWait,1);
     assert.equal(r.meanOutbound,3);
     assert.equal(r.meanReturn,3);
     assert.equal(r.cycleEnergyPerTick,80/6);

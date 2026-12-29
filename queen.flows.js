@@ -13,6 +13,7 @@ function capture(queen) {
     const logs = new Set(rooms);
     const sources = new Set();
     const actors = new Map();
+    const miners = new Set();
     const spawns = new Map();
     const pickups = [];
     let decayEstimate = 0;
@@ -34,6 +35,7 @@ function capture(queen) {
         const bee = Game.creeps[name];
         if (!bee || !bee.id) continue;
         actors.set(bee.id, 'bee');
+        if (member.role === 'harvester' || member.role === 'remoteHarvester') miners.add(bee.id);
         if (member.room) logs.add(member.room);
         const action = member.activity;
         if (action && action.method === 'pickup' && action.code === OK) {
@@ -45,12 +47,12 @@ function capture(queen) {
         if (spawn) spawns.set(name, spawn.spawning && spawn.spawning.name);
     }
     return {home:queen.name, total:inv.resources.energy.total, complete:inv.complete, scope:rooms.join(','),
-        logs, sources, actors, spawns, pickups, decayEstimate};
+        logs, sources, actors, miners, spawns, pickups, decayEstimate};
 }
 
 function measure(old, now) {
     const spend = {spawn:0, build:0, repair:0, upgrade:0, defense:0};
-    const flow = {tick:prior.tick, harvested:0, bySource:{}, imports:0, exports:0,
+    const flow = {tick:prior.tick, harvested:0, bySource:{}, minedBySource:{}, imports:0, exports:0,
         internal:0, delivered:0, homeDelivered:0, withdrawn:0, pickupEstimate:0, spend, missingLogs:[]};
     for (const room of old.logs) {
         const log = events.read(room);
@@ -77,6 +79,10 @@ function measure(old, now) {
                 if (event === EVENT_HARVEST && old.sources.has(data.targetId)) {
                     const id = data.targetId;
                     flow.bySource[id] = (flow.bySource[id] || 0) + amount;
+                    // Self-supplying Bees harvest income without creating a hauling job.
+                    if (old.miners.has(objectId)) {
+                        flow.minedBySource[id] = (flow.minedBySource[id] || 0) + amount;
+                    }
                     flow.harvested += amount;
                 } else if (event === EVENT_BUILD) {
                     // Standard progress is one per energy. Boosts can distort this estimate.
@@ -120,7 +126,7 @@ const keys = ['harvested','imports','exports','spent','spawnSpent','operatingNet
     'delivered','homeDelivered','withdrawn','pickupEstimate'];
 function trends(history, tick, flow) {
     const slot = tick % windows[1];
-    const sample = {tick, bySource:flow.bySource};
+    const sample = {tick};
     for (const key of keys) sample[key] = flow[key];
     const reports = {};
     for (const length of windows) {
@@ -133,16 +139,19 @@ function trends(history, tick, flow) {
             rates[key] = totals[key] / Math.min(length, history.count + 1);
         }
         const samples = Math.min(length, history.count + 1);
-        const sources = totals.bySource || (totals.bySource = {});
-        if (expired && expired.tick === tick - length) {
-            for (const id in expired.bySource) {
-                sources[id] -= expired.bySource[id];
-                if (!sources[id]) delete sources[id];
+        for (const key of ['bySource','minedBySource']) {
+            sample[key] = flow[key];
+            const sources = totals[key] || (totals[key] = {});
+            if (expired && expired.tick === tick - length) {
+                for (const id in expired[key]) {
+                    sources[id] -= expired[key][id];
+                    if (!sources[id]) delete sources[id];
+                }
             }
+            for (const id in flow[key]) sources[id] = (sources[id] || 0) + flow[key][id];
+            rates[key] = {};
+            for (const id in sources) rates[key][id] = sources[id] / samples;
         }
-        for (const id in flow.bySource) sources[id] = (sources[id] || 0) + flow.bySource[id];
-        rates.bySource = {};
-        for (const id in sources) rates.bySource[id] = sources[id] / samples;
         reports[length] = {samples, perTick:rates};
     }
     history.ring[slot] = sample;

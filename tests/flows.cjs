@@ -181,3 +181,23 @@ test('Economist starts projecting at 100 real intervals and removes past spawn c
     a.flows=advance();
     assert.equal(forecast(a).windows[100].projectedBalance,null);
 });
+test('only dedicated local and remote mining creates transport demand, using roles at harvest',()=>{
+    a.colony.A.role='harvester';
+    for(const role of ['starter','remoteHarvester']) {
+        a.colony[role]={room:'A',role};
+        Game.creeps[role]={id:role};
+    }
+    flows.observe(a);
+    a.colony.A.role='starter';
+    logs.A=['A','starter','remoteHarvester'].map(objectId=>({objectId,event:EVENT_HARVEST,
+        data:{targetId:'Asrc',amount:4}}));
+    const report=advance(12);
+    assert.equal(report.last.harvested,12);
+    assert.equal(report.trends[100].perTick.bySource.Asrc,12);
+    assert.equal(report.trends[100].perTick.minedBySource.Asrc,8);
+    logs.A=[];
+    for(let i=0;i<99;i++) advance();
+    const later=advance();
+    assert.deepEqual(later.trends[100].perTick.minedBySource,{});
+    assert.equal(later.trends[1500].perTick.minedBySource.Asrc,8/101);
+});

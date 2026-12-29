@@ -24,14 +24,17 @@ function sample() {
     return {carrierTicks:0, loadedMoves:0, emptyMoves:0, stopped:0, pickupWait:0,
         deliveryWait:0, fallback:0, pickups:0, withdrawn:0, groundEstimate:0,
         ratedLoad:0, capacity:0, storage:0, refill:0, trips:0, tripEnergy:0,
-        outbound:0, returning:0};
+        outbound:0, returning:0, tripWait:0};
 }
 
 function observe(s, last, now, result) {
     s.carrierTicks++;
+    const deliveryWait = result.reason === 'noDeliveryDemand' || result.reason === 'destinationFull';
+    const pickupWait = ['noPickupEnergy','noStorageEnergy','noEnergy'].includes(result.reason);
+    if (last.trip && (pickupWait || deliveryWait)) last.trip.wait++;
     if (result.noDemand && result.type !== 'waiting') s.fallback++;
-    else if (result.reason === 'noDeliveryDemand' || result.reason === 'destinationFull') s.deliveryWait++;
-    else if (['noPickupEnergy','noStorageEnergy','noEnergy'].includes(result.reason)) s.pickupWait++;
+    else if (deliveryWait) s.deliveryWait++;
+    else if (pickupWait) s.pickupWait++;
     else if (result.evidence === 'positionChanged') s[last.energy ? 'loadedMoves' : 'emptyMoves']++;
     else if (['noMovement','noPath','fatigue'].includes(result.reason)) s.stopped++;
 
@@ -51,11 +54,12 @@ function observe(s, last, now, result) {
         // Only a second pickup closes the return leg of a fully delivered load.
         if (trip && !trip.diverted && trip.finished !== undefined) {
             s.trips++;
+            s.tripWait += trip.wait;
             s.tripEnergy += trip.load;
             s.outbound += trip.finished - trip.start;
             s.returning += tick - trip.finished;
         }
-        return {start:tick, load:amount, delivered:0};
+        return {start:tick, load:amount, delivered:0, wait:0};
     }
     if (amount > 0 && evidence === 'event' && (end === 'storage' || end === 'refill')) {
         if (!trip || trip.finished !== undefined || delta !== -amount) return;
