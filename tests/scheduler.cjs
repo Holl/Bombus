@@ -169,6 +169,8 @@ test('critical bucket and budget exhaustion preserve defense, spawn and Bee exec
     assert.equal(r.tasks['A/infrastructure'].status,'dependency');
     assert.equal(r.tasks['A/maintenance'].status,'dependency');
     assert.equal(r.tasks['A/construction'].status,'dependency');
+    assert.equal(r.tasks['A/availability'].status,'dependency');
+    assert.equal(global.bombus.census.queens.A.realm.availability,undefined);
     assert.equal(global.bombus.census.queens.A.realm.construction,undefined);
     assert.equal(global.bombus.census.queens.A.realm.maintenance,undefined);
     assert.equal(global.bombus.census.queens.A.hive.infrastructure,undefined);
@@ -197,6 +199,8 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     assert.equal(global.bombus.scheduler.systems.infrastructure.calls,1);
     assert.equal(global.bombus.scheduler.systems.maintenance.calls,1);
     assert.equal(global.bombus.scheduler.systems.construction.calls,1);
+    assert.equal(global.bombus.scheduler.systems.availability.calls,1);
+    assert.equal(global.bombus.census.queens.A.realm.availability.tick,100);
     assert.equal(global.bombus.census.queens.A.realm.construction.hive.status,'idle');
     assert.equal(global.bombus.census.queens.A.realm.maintenance.tick,100);
     assert.equal(global.bombus.census.queens.A.hive.infrastructure.tick,100);

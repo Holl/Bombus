@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -348,7 +348,7 @@ When adding a Bee command, use `activity.act(bee, 'methodName', ...args)` and re
 
 ## 1B.2e — CPU profiling and Scheduler
 
-Defense and Census run first. With a valid Census, each Queen continues spawning, running Bees and checking the Architect every tick. The Captain also runs every tick. The Architect must see controller level changes when they happen.
+Defense and Census run first. With a valid Census, each Queen continues spawning, running Bees and checking the Architect every tick. The Captain also runs every tick. The Queen checks the controller level change trigger and authorizes the legacy construction pass independently of optional reports.
 
 The Scheduler chooses a starting mode from the [CPU bucket](https://docs.screeps.com/api/#Game.cpu). These initial tuning values live in `tools.scheduler.js`. Job columns give minimum ticks between successful runs. The last column gives the total tick spending threshold for starting optional work as a percentage of the regular CPU allowance.
 
@@ -779,3 +779,22 @@ The 100- and 1,500-tick windows in `rates` include ticks with no progress. Each 
 | `incomplete` | One or more sites lack usable IDs or progress readings. Known subtotals remain visible. |
 
 The 10-sample warmup and 100-tick stall threshold are initial tuning choices. The forecast assumes the current queue and pace persist. For example, 1,300 progress points remaining at 10 per tick gives 130 ticks of work. When rooms build concurrently the Realm estimate uses the slowest room's completion time. It stays null if any active room lacks a forecast or a remote is excluded. Check `complete`, `excludedRooms` and `summary.unknown` for coverage. A complete inventory can still lack enough timing evidence for an estimate.
+
+## 1B.5d — Infrastructure availability and development gaps
+
+**The Queen decides whether, where and when to invest.** The Architect reports capacity and physical observations. The assessment issues no orders, assigns no priority and commits no energy. A controller unlock, an unused slot or a missing tile alone cannot authorize construction.
+
+The Queen still authorizes the original one-time layout orders on a controller level change. The Architect executes those orders using the same fixed coordinates as the availability check. This preserves the existing level-up policy while keeping the optional assessment independent. Any future choice to approve, postpone or decline an investment belongs in Queen logic.
+
+```js
+global.bombus.census.queens.E24S3.realm.availability.hive.capacity.byType
+global.bombus.census.queens.E24S3.realm.availability.hive.capacity.nextLevel
+global.bombus.census.queens.E24S3.realm.availability.hive.plan
+global.bombus.census.queens.E24S3.realm.availability.remotes
+```
+
+- **Controller capacity.** Each type reports the current limit, unlock status, built count, site count and unused slots. `overLimit` preserves excess counts after a downgrade. `nextLevel` lists increases in permitted counts at the next level. The [Screeps constants](https://docs.screeps.com/api/#Constants) supply the limits and base construction costs. Terrain can change road costs. Unused capacity says nothing about demand, tile legality, available resources or global construction limits.
+- **Layout coverage.** With one identifiable home spawn, the Architect checks the fixed diamond extensions, roads, tower and storage positions up through the current stage, capped at level four. Each tile matches a completed structure or a site of the intended type. A missing entry includes the expected type, location, room bounds and observed Hive occupants. Buildings elsewhere still consume capacity. Missing data leads to uncertain coverage. Multiple spawns leave the original anchor unresolved. Dynamic paths to the controller and sources are outside this check.
+- **Source coverage.** `sources` describes adjacent containers, container sites, ground operation or missing information. Ground collection can be appropriate. The Queen evaluates the tradeoffs with her other Counselors.
+- **Remote boundaries.** Eligible remote rooms use level-zero limits where defined, without a Hive layout. Unknown, owned and contested rooms retain their coverage status and last sighting with null availability. Access rights, reservations and imperial investment approval are separate questions.
+- **Execution.** The Scheduler budgets `availability` after the current inventory. No additional room searches, pathfinding or persistent Memory are needed. A skipped pass leaves the report absent.

@@ -54,7 +54,9 @@ module.exports = function(queenName){
         }
     });
     // Level-up construction is a one-tick trigger and must never be throttled.
-    scheduler.measure('architect', () => db.guard(queenName + '/architect', () => runarchitect(queenName)));
+    scheduler.measure('architect', () => db.guard(queenName + '/architect', () => {
+        if (queenObj.levelUpBool) runarchitect(queenName, queenObj.level);
+    }));
 };
 module.exports.defend = require('queen.security').defend;
 
@@ -106,6 +108,9 @@ module.exports.observe = function(name, index) {
         }), {ready:indexed});
         scheduler.run('construction', name, () => db.guard(name + '/construction', () => {
             snapshot.realm.construction = runarchitect.construction(snapshot.realm.infrastructure);
+        }), {ready:indexed});
+        scheduler.run('availability', name, () => db.guard(name + '/availability', () => {
+            snapshot.realm.availability = runarchitect.availability(snapshot.realm.infrastructure);
         }), {ready:indexed});
     });
     return snapshot;
