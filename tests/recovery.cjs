@@ -439,3 +439,36 @@ test('a failed salvage scan leaves workforce reporting and game actions intact',
     assert.equal(global.bombus.census.queens.A.inventory,undefined);
     assert.ok(global.bombus.census.queens.A.composition);
 });
+
+test('Census supplies one room scan for Logistics and the Queen reserve', () => {
+    const room = homeRoom('A');
+    const find = room.find;
+    const counts = {};
+    room.find = kind => {
+        counts[kind] = (counts[kind] || 0) + 1;
+        if (kind===FIND_SOURCES) return [{id:'Asrc',pos:{x:8,y:8}}];
+        if (kind===FIND_STRUCTURES) return [{id:'box',structureType:STRUCTURE_CONTAINER,
+            pos:{x:7,y:8},store:{energy:1900,H:100,getFreeCapacity:()=>0}}];
+        if (kind===FIND_DROPPED_RESOURCES) return [{id:'p',resourceType:'energy',amount:22,pos:{x:7,y:8}}];
+        if (kind===FIND_CONSTRUCTION_SITES) return [{id:'site',structureType:STRUCTURE_CONTAINER,
+            pos:{x:9,y:9},my:true,progress:5,progressTotal:5000}];
+        return find(kind);
+    };
+    Game.creeps.carrier={room,spawning:true,store:{energy:10},pos:{x:12,y:13},
+        memory:{queen:'A',role:'worker',source:'Asrc',deliveryTargetID:'A'}};
+    main.loop();
+    const q=global.bombus.census.queens.A;
+    const route=q.logistics.sources.Asrc;
+    assert.deepEqual(route.overflowTiles,['box']);
+    assert.deepEqual(route.sites,['site']);
+    assert.deepEqual(route.haulers,['carrier']);
+    assert.equal(q.colony.carrier.x,12);
+    assert.equal(q.logistics.carriers.carrier.deliveryTarget,'A');
+    assert.equal(q.reserve.supply.containers,0);
+    assert.equal(q.inventory.resources.energy.dropped,22);
+    assert.equal(global.bombus.scheduler.tasks['A/logistics'].status,'ran');
+    assert.equal(JSON.stringify(Memory).includes('logistics'),false);
+    for(const kind of [FIND_STRUCTURES,FIND_CONSTRUCTION_SITES,FIND_DROPPED_RESOURCES]) {
+        assert.equal(counts[kind],1,kind);
+    }
+});

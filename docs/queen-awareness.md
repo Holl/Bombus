@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -46,7 +46,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
 | Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.workforce.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
-| Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
+| Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Bee | Role behavior for individual Bees, including members of imperial swarms | `bee.worker.js`, `bee.harvester.js`, `bee.swarm.js` and the other `bee.*` modules |
 
 ### How one tick fits together
@@ -61,7 +61,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 
 Use the governing scope for decisions, analysis and coordination. Use `tools.*` for reusable measurements and common operations. Keep individual role behavior under `bee.*`. Use the module name without the file extension in Screeps imports, for example `require('tools.census')`. Run `node --test tests/*.cjs` from the project root to check behavior and module boundaries.
 
-Phase 1B.4 will introduce Logistics as a shared tool. The proposed `tools.logistics.js` will measure supply routes once for the Counselors that need them. Workforce can interpret staffing needs, the Economist can evaluate delivery costs, and the Architect can assess infrastructure. The Queen decides how to respond. Early ground harvesting and ordinary decay can be expected while a container is missing or under construction.
+Logistics is a shared tool. The Queen uses `tools.logistics.js` to map supply routes once for the Counselors that need them. Workforce can interpret staffing needs, the Economist can evaluate delivery costs, and the Architect can assess infrastructure. The Queen decides how to respond. Early ground harvesting and ordinary decay can be expected while a container is missing or under construction.
 
 ## Who decides what
 
@@ -324,7 +324,7 @@ Defense and Census run first. With a valid Census, each Queen continues spawning
 
 The Scheduler chooses a starting mode from the [CPU bucket](https://docs.screeps.com/api/#Game.cpu). These initial tuning values live in `tools.scheduler.js`. Job columns give minimum ticks between successful runs. The last column gives the total tick spending threshold for starting optional work as a percentage of the regular CPU allowance.
 
-| Mode | Minimum bucket | Empress | Economist and Workforce (each) | Lifecycle | Activity | Threshold |
+| Mode | Minimum bucket | Empress | Economist, Workforce and Logistics (each) | Lifecycle | Activity | Threshold |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Abundant | 9,000 | 1 | 1 | 1 | 1 | 150% |
 | Healthy | 7,000 | 10 | 1 | 5 | 1 | 100% |
@@ -519,3 +519,40 @@ For a pledge of 1,000 with 100 spent, 200 released and 300 currently allocated, 
 - `totals.committed` equals allocated plus unallocated across valid records. `confirmedFree` includes only unallocated balances from donors passing the current checks. These fields partition or describe the same resources and must never be added together.
 - `byQueen` retains donor location, outstanding pledge IDs, amounts, reasons and coverage. `missing` lists absent or deferred assessments. `review` flags donors with unresolved commitments or invalid entries. An invalid entry without a known donor blocks all offers and appears in `invalid`.
 - An absent Queen, incomplete observations, a threat or insufficient backing suspends use of that donor's commitments. The report preserves the outstanding values until reconciliation. No automatic transfer, allocation, cancellation or reassignment occurs.
+
+## 1B.4a — Supply chain mapping
+
+Each Queen publishes one current map at `global.bombus.census.queens[roomName].logistics`. The shared tool uses existing Census observations without running pathfinding or scanning rooms again. It issues no orders. The reserve assessment uses this map alongside the Workforce Counselor's physical assessments. When the Scheduler skips Logistics, the map and reserve are absent and the treasury withholds the Queen's offer.
+
+Inspect the map in the Screeps console. Replace E24S3 with the Queen's home room. Expand one source at a time for large Realms.
+
+```js
+global.bombus.census.queens.E24S3.logistics.sources
+global.bombus.census.queens.E24S3.logistics.pickups
+global.bombus.census.queens.E24S3.logistics.carriers
+global.bombus.census.queens.E24S3.logistics.sinks
+global.bombus.census.queens.E24S3.logistics.unresolved
+global.bombus.scheduler.tasks['E24S3/logistics']
+```
+
+### Reading a source
+
+Each visible source has its own record, including uncovered sources. Its ID links to the Economist's harvest breakdown. The route records assigned Harvesters and haulers by name. Check Colony data for their physical capabilities. A Bee traveling between rooms retains her source assignment.
+
+| Field | Interpretation |
+| --- | --- |
+| `state` | `ground` means no completed adjacent container or friendly site. `building` means a site exists. `container` means a completed container exists. `full` requires every adjacent container to have zero free space. `unknown` means the source position is unavailable. |
+| `positions` | Each Harvester can be on a container, on a site, harvesting from the ground, off the container, out of range, away, spawning or unlocated. Position alone cannot establish a successful harvest. |
+| `containers`, `sites`, `drops` | IDs reference the room's adjacent containers, construction sites and dropped energy in the shared pickup index. Site progress and container free space remain separate. |
+| `groundEnergy`, `decayEstimate` | Nearby energy and estimated per-tick decay for piles adjacent to exactly one source. Location suggests association but cannot prove origin. The Economist already includes ground decay. |
+| `shared` | Pickup IDs adjacent to multiple sources. Count each ID once in `pickups`. Shared drops are excluded from individual source subtotals. |
+| `overflowTiles` | Full container IDs with dropped energy on that exact tile. A snapshot cannot determine whether hauling is inadequate. |
+| `removedContainers` | Previously adjacent container IDs absent on the next consecutive observed tick. This comparison resets after gaps or lost vision. It cannot identify the cause of removal. |
+
+Ground harvesting and some decay are expected before a container is completed. A pile by itself never triggers staffing or construction changes.
+
+### From source to consumer
+
+Workers and remote Workers carry energy toward home refill targets. Collectors prefer storage when it has space. Drones distribute from storage. `carriers` separates the usual destination from the Bee's remembered target at Census time. `sinks` lists refill structures, storage, construction sites, the controller and relevant Bee groups. These are possible paths. Actual trip timing and throughput are later work.
+
+Only the home and administered, visible, uncontested, unowned remote rooms supply source measurements. `rooms` records unavailable routes as unseen, owned or disputed. `unresolved` preserves unmatched Bee assignments. Scouted rooms alone never establish a supply route. Container comparisons use runtime memory only.

@@ -9,6 +9,7 @@ var noTanks = 4;
 var creepCreator = require('queen.spawner');
 var db = require('tools.debug');
 const census = require('tools.census');
+const logistics = require('tools.logistics');
 const scheduler = require('tools.scheduler');
 const reserves = require('queen.reserves');
 const economics = require('queen.forecast');
@@ -65,6 +66,9 @@ module.exports.observe = function(name, index) {
         const ready = scheduler.run('workforce', name, () => db.guard(name + '/workforce', () => {
             snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
         }));
+        const mapped = scheduler.run('logistics', name, () => db.guard(name + '/logistics', () => {
+            snapshot.logistics = logistics.mapSupply(snapshot, index.tick);
+        }));
         const lifecycleReady = scheduler.run('lifecycle', name, () => db.guard(name + '/lifecycle', () => {
             snapshot.lifecycle = workforce.forecastLifecycle(snapshot);
         }), {ready});
@@ -73,7 +77,7 @@ module.exports.observe = function(name, index) {
         }), {ready:economicReady && lifecycleReady});
         scheduler.run('reserve', name, () => db.guard(name + '/reserve', () => {
             snapshot.reserve = reserves.assess(snapshot);
-        }), {ready:forecastReady});
+        }), {ready:forecastReady && mapped});
     });
     return snapshot;
 };

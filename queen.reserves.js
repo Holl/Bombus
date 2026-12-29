@@ -3,44 +3,35 @@ const spawner = require('queen.spawner');
 
 function localSupply(snapshot) {
     const home = snapshot.realm.home;
-    const routes = new Map();
+    const map = snapshot.logistics;
     const trend = snapshot.flows.trends && snapshot.flows.trends[100];
     const samples = trend ? trend.samples : 0;
-    for (const source of home.sources) {
-        routes.set(source.id, {source, miners:0, workers:0, collectors:0,
-            harvested:samples >= 100 ? trend.perTick.bySource[source.id] || 0 : null});
-    }
-    let drones = 0;
-    for (const name in snapshot.colony) {
+
+    function localPower(name) {
         const bee = snapshot.colony[name];
-        if (bee.spawning || !bee.physical || bee.room !== home.name) continue;
-        const power = bee.physical.capabilities;
-        const mobile = power.carry > 0 && power.fatigueRecovery > 0;
-        if (bee.role === 'drone' && mobile) drones++;
-        const route = routes.get(bee.source);
-        if (!route) continue;
-        if (bee.role === 'harvester' && power.harvest > 0) route.miners++;
-        if (bee.role === 'worker' && mobile) route.workers++;
-        if (bee.role === 'collector' && mobile) route.collectors++;
+        if (!bee.spawning && bee.physical && bee.room === home.name) return bee.physical.capabilities;
     }
-    const storage = !!home.storage;
-    const capable = [], producing = [], pickup = [];
-    for (const route of routes.values()) {
-        const direct = route.workers || (!storage && route.collectors);
-        const viaStorage = storage && drones && route.collectors;
-        if (!direct && !viaStorage) continue;
-        pickup.push(route.source);
-        if (!route.miners) continue;
-        capable.push(route.source.id);
-        if (route.harvested > 0) producing.push(route.source.id);
+    function mobile(name) {
+        const power = localPower(name);
+        return power && power.carry > 0 && power.fatigueRecovery > 0;
     }
-    // Test each container once, even if two sources share it.
+    const drones = map.sinks.drones.filter(mobile).length;
+    const capable = [], producing = [], boxes = new Set();
+    for (const id of map.rooms[home.name].sources) {
+        const route = map.sources[id];
+        const served = route.haulers.some(name => mobile(name) &&
+            (snapshot.colony[name].role === 'worker' || !home.storage || drones > 0));
+        if (!served) continue;
+        for (const box of route.containers) boxes.add(box);
+        if (!route.harvesters.some(name => {
+            const power = localPower(name);
+            return power && power.harvest > 0;
+        })) continue;
+        capable.push(id);
+        if (samples >= 100 && trend.perTick.bySource[id] > 0) producing.push(id);
+    }
     let containers = 0;
-    for (const asset of home.assets) {
-        if (asset.type !== STRUCTURE_CONTAINER || !(asset.energy > 0)) continue;
-        if (pickup.some(source => Math.abs(source.x - asset.x) <= 1 &&
-            Math.abs(source.y - asset.y) <= 1)) containers += asset.energy;
-    }
+    for (const box of boxes) containers += map.pickups[box].energy || 0;
     const stored = snapshot.inventory.rooms[home.name].energy.storage;
     return {samples, capable, producing, drones, containers, storage:drones ? stored : 0};
 }

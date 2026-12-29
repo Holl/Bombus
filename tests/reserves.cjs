@@ -2,7 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
-const {assess} = require('queen.reserves');
+const reserves = require('queen.reserves');
+const {mapSupply} = require('tools.logistics');
+function assess(q) {
+    q.logistics = mapSupply(q, q.forecast.tick);
+    return reserves.assess(q);
+}
 Object.assign(global,{MOVE:'move',CARRY:'carry',WORK:'work',STRUCTURE_CONTAINER:'container',
     BODYPART_COST:{move:50,carry:50,work:100}});
 
@@ -12,9 +17,9 @@ function member(role,source) {
 
 function queen(storage=false) {
     return {
-        name:'A',hive:{idleSpawns:['spawn']},realm:{home:{name:'A',storage,hostiles:[],
+        name:'A',hive:{idleSpawns:['spawn']},realm:{home:{name:'A',storage,hostiles:[],sites:[],drops:[],
             sources:[{id:'a',x:10,y:11},{id:'b',x:12,y:10}],
-            assets:[{type:'container',x:11,y:11,energy:400},{type:'container',x:30,y:30,energy:800}]}},
+            assets:[{id:'shared',type:'container',x:11,y:11,energy:400},{id:'other',type:'container',x:30,y:30,energy:800}]}},
         colony:{a:member('harvester','a'),b:member('harvester','b'),
             x:member(storage?'collector':'worker','a'),y:member(storage?'collector':'worker','b')},
         lifecycle:{summary:{activeSpawns:1}},

@@ -122,7 +122,9 @@ function roomCensus(name, index) {
     }));
     const assets = structures.map(s => ({
         id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, hits: s.hits, hitsMax: s.hitsMax,
-        energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store)
+        energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store),
+        free: (s.structureType === STRUCTURE_CONTAINER || s === room.storage) && s.store && s.store.getFreeCapacity
+            ? s.store.getFreeCapacity(RESOURCE_ENERGY) : undefined
     }));
     const demand = [];
     for (const s of room.find(FIND_MY_STRUCTURES)) {
@@ -131,14 +133,14 @@ function roomCensus(name, index) {
         if (thirst > 0) demand.push({id: s.id, name: s.name, thirst});
     }
     const sites = room.find(FIND_CONSTRUCTION_SITES).map(s => ({
-        id: s.id, type: s.structureType, my: s.my, progress: s.progress, total: s.progressTotal
+        id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, progress: s.progress, total: s.progressTotal
     }));
     const drops = room.find(FIND_DROPPED_RESOURCES)
-        .map(r => ({id:r.id, resource:r.resourceType, amount:r.amount,
+        .map(r => ({id:r.id, x:r.pos && r.pos.x, y:r.pos && r.pos.y, resource:r.resourceType, amount:r.amount,
             energy:r.resourceType === RESOURCE_ENERGY ? r.amount : 0}));
     return index.rooms[name] = {
         name, visible: true, lastSeen: index.tick, sources, assets, demand, sites, drops,
-        level: controller && controller.level, downgrade: controller && controller.ticksToDowngrade,
+        controllerId: controller && controller.id, level: controller && controller.level, downgrade: controller && controller.ticksToDowngrade,
         owner: controller && controller.owner && controller.owner.username,
         energyNow: room.energyAvailable, energyMax: room.energyCapacityAvailable,
         storage: room.storage ? room.storage.id : false,
@@ -158,6 +160,8 @@ function colonyCensus(name, index, queen) {
         const source = adopting ? (['worker','harvester'].includes(role) ? queen.localSources[0] : undefined)
             : m.source && (m.source.id || m.source);
         colony[beeName] = {
+            x: bee.pos && bee.pos.x, y: bee.pos && bee.pos.y,
+            deliveryTarget: adopting ? undefined : m.deliveryTargetID,
             role, source, room: bee.room && bee.room.name, remoteRoom: m.remoteRoom, targetRoom: m.targetRoom,
             energy: bee.store && bee.store.energy, goods: otherGoods(bee.store), spawning: !!bee.spawning, ttl: bee.ticksToLive
         };
