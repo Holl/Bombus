@@ -3,7 +3,7 @@ const positioned = item => Number.isFinite(item.x) && Number.isFinite(item.y);
 const sameTile = (a, b) => positioned(a) && a.x === b.x && a.y === b.y;
 const adjacent = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) === 1;
 
-// Remember only the last observed container IDs. Gaps cannot prove removal.
+// Keep one frame of container IDs and consecutive stock observations per Realm.
 let previous = new Map(), current = new Map(), lastTick;
 function begin(tick) {
     if (tick === lastTick) return;
@@ -18,7 +18,8 @@ function indexRoom(map, room) {
     for (const source of room.sources) {
         routes.push(source.id);
         map.sources[source.id] = {
-            room:room.name, x:source.x, y:source.y, harvesters:[], haulers:[],
+            room:room.name, x:source.x, y:source.y, energy:source.energy, harvesters:[], haulers:[],
+            pickupEnergy:null, stockedTicks:0,
             containers:[], sites:[], drops:[], groundEnergy:0, decayEstimate:0,
             shared:[], overflowTiles:[], positions:{}, removedContainers:[]
         };
@@ -59,8 +60,15 @@ function indexRoom(map, room) {
             continue;
         }
         const key = map.queen + '/' + room.name + '/' + id;
-        route.removedContainers = (previous.get(key) || []).filter(old => !route.containers.includes(old));
-        current.set(key, route.containers.slice());
+        const last = previous.get(key);
+        route.removedContainers = last ? last.containers.filter(old => !route.containers.includes(old)) : [];
+        // Shared pickup stock cannot be attributed to a particular source.
+        if (!route.shared.some(id => map.pickups[id].kind !== 'sites') &&
+            boxes.every(box => Number.isFinite(box.energy))) {
+            route.pickupEnergy = boxes.reduce((sum, box) => sum + box.energy, route.groundEnergy);
+            if (route.pickupEnergy > 0) route.stockedTicks = (last ? last.stockedTicks : 0) + 1;
+        }
+        current.set(key, {containers:route.containers.slice(), stockedTicks:route.stockedTicks});
         route.state = !boxes.length ? (route.sites.length ? 'building' : 'ground') :
             boxes.every(box => box.free === 0) ? 'full' : 'container';
         for (const box of route.containers) {

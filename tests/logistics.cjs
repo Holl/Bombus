@@ -128,3 +128,24 @@ test('maps direct refill, storage, distribution and consumers without issuing or
     home.assets[0].free=0;
     assert.equal(mapSupply(q,51).carriers.c.destination,'refill');
 });
+
+test('exclusive stock streaks break on empty, skipped or ambiguous observations',()=>{
+    const q=queen(),home=q.realm.home;
+    home.assets=[box(100)];
+    home.drops=[{id:'d',x:11,y:11,energy:10}];
+    const stock=t=>mapSupply(q,t).sources.s;
+    assert.equal(stock(60).pickupEnergy,1910);
+    assert.equal(stock(61).stockedTicks,2);
+    assert.equal(stock(61).stockedTicks,2);
+    assert.equal(stock(63).stockedTicks,1);
+    home.drops=[];
+    home.assets=[box(2000)];
+    assert.equal(stock(64).stockedTicks,0);
+    home.assets=[box()];
+    home.sources.push({id:'other',x:12,y:12});
+    assert.equal(stock(65).pickupEnergy,null);
+    home.sources.pop();
+    assert.equal(stock(66).stockedTicks,1);
+    delete home.assets[0].energy;
+    assert.equal(stock(67).pickupEnergy,null);
+});

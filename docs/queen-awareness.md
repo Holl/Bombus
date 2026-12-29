@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -47,6 +47,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.workforce.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
+| Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
 | Bee | Role behavior for individual Bees, including members of imperial swarms | `bee.worker.js`, `bee.harvester.js`, `bee.swarm.js` and the other `bee.*` modules |
 
 ### How one tick fits together
@@ -596,4 +597,30 @@ Each source has independent 100- and 1,500-tick estimates. Check `samples`, `rou
 - `fullLoadPerTick` estimates throughput at full loads and the observed average pace. Compare with actual `deliveredPerTick` and `loadFactor`. Different Bee speeds and destinations can make that average imprecise.
 - `destinationOpen` reports current refill demand or accessible storage space for an assigned Collector. An unknown storage reading can leave it null. The Hive's `refillFree` is shared across routes. When destinations are full, a theoretical gap alone cannot justify more hauling.
 
-Example: at 10 energy per tick, 200 assigned capacity supports a 20-tick cycle. An 80-tick cycle requires 800 capacity, leaving a gap of 600. Staffing and bottleneck diagnosis remain separate decisions.
+Example: at 10 energy per tick, 200 assigned capacity supports a 20-tick cycle. An 80-tick cycle requires 800 capacity, leaving a gap of 600. The diagnosis below uses this gap alongside delivery and pickup evidence.
+
+## 1B.4d — Bottleneck diagnosis
+
+Each Queen runs the shared Logistics diagnosis after transportation demand when the CPU budget allows. It reads this tick's reports and issues no orders. Inspect the source counts, individual findings and optional storage leg in the console.
+
+```js
+global.bombus.census.queens.E24S3.logistics.diagnosis
+```
+
+Each visible mapped source has one primary `status`, a `reason` and supporting `evidence`. Check `logistics.rooms` for excluded remotes. Missing diagnosis means the current pass was unavailable. Read the statuses in priority order.
+
+| Status | Meaning |
+| --- | --- |
+| `destinationClosed` | No refill target or storage space accessible under current assignments. This can be normal for a full Hive. |
+| `unserved` | Energy is available and no assigned mobile hauler can collect it. |
+| `noMiner`, `depleted`, `productionLimited` | With empty pickup stock, distinguish no assigned Harvester, an empty source, and an energized source with no recent dedicated mining. |
+| `demandLimited`, `movementLimited`, `pickupLimited` | Frequent fallback or delivery waits, movement stops, or pickup waits respectively. Stops include fatigue, no path and failed movement. The cause needs further evidence before choosing road work. |
+| `haulLimited` | Persistent stock, loaded trips, a measured capacity shortage and slow delivery coincide. |
+| `keepingUp` | Recent positive deliveries covered recent mining. Some cargo can come from earlier stock. |
+| `unknown`, `inconclusive` | Required evidence is missing or the observed signals do not agree. Check the reason before acting. |
+
+**Initial tuning.** Frequent means at least 25% of carrier observations in a complete 100-tick window. A hauling shortage requires 100 consecutive ticks of available stock, no recent pickup waits, delivery waits or fallback, and at least 300 observations each of production and route performance in the 1,500-tick window. At least two complete trips must support the long estimate. Both windows must show at least 90% load factor and deliveries below mining. The long capacity gap must be positive and a measured short gap must agree. These are provisional diagnostic thresholds. They do not set Bee counts.
+
+The map keeps one stock streak per Queen and source. Ground and container energy count together. A normal pile or ordinary decay alone does not establish a shortage. Empty stock, shared pickups, missing measurements, lost vision and skipped map ticks break the streak. No new room scans, pathfinding or persistent Memory are required.
+
+`distribution` is null without storage. With storage, inspect refill demand, stored energy and mobile Drones separately. A stocked store with open refill targets and no mobile Drone indicates a gap in that leg. Direct Worker deliveries may still serve those targets. A positive Drone delivery confirms activity without establishing adequate throughput.

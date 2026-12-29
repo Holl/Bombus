@@ -9,6 +9,7 @@ var noTanks = 4;
 var creepCreator = require('queen.spawner');
 var db = require('tools.debug');
 const census = require('tools.census');
+const bottlenecks = require('tools.bottlenecks');
 const transport = require('tools.transport');
 const routes = require('tools.routes');
 const logistics = require('tools.logistics');
@@ -83,9 +84,12 @@ module.exports.observe = function(name, index) {
         const measured = scheduler.run('routes', name, () => db.guard(name + '/routes', () => {
             snapshot.logistics.performance = routes.measure(snapshot);
         }), {ready:mapped && ready && !!snapshot.activity});
-        scheduler.run('transport', name, () => db.guard(name + '/transport', () => {
+        const assessed = scheduler.run('transport', name, () => db.guard(name + '/transport', () => {
             snapshot.logistics.transport = transport.assess(snapshot);
         }), {ready:measured && economicReady});
+        scheduler.run('diagnosis', name, () => db.guard(name + '/diagnosis', () => {
+            snapshot.logistics.diagnosis = bottlenecks.diagnose(snapshot);
+        }), {ready:assessed});
     });
     return snapshot;
 };
