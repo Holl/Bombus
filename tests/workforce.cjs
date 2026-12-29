@@ -113,6 +113,10 @@ test('Queen publishes only her own Bee profiles without changing orders or Memor
     const colony = global.bombus.census.queens.A.colony;
     assert.deepEqual(Object.keys(colony),['mine']);
     assert.equal(colony.mine.physical.design.cost,200);
+    const report = global.bombus.census.queens.A.composition;
+    assert.equal(report.totals.population,1);
+    assert.equal(report.byRole.starter.spawning,1);
+    assert.equal(JSON.stringify(Memory).includes('composition'),false);
     assert.equal(JSON.stringify(worker.memory),before);
     assert.equal(JSON.stringify(Memory).includes('physical'),false);
     assert.deepEqual(Memory.census.empireObject.failedQueens,[]);
@@ -145,4 +149,136 @@ test('a failed assessment does not prevent emergency spawning',()=>{
     assert.equal(messages.length,1);
     assert.deepEqual(orders,['starter']);
     assert.deepEqual(Memory.census.empireObject.failedQueens,[]);
+});
+
+function sampleRealm() {
+    return {
+        home:{name:'A',sources:[{id:'local'},{id:'idle'}]},
+        remotes:{R:{observation:{name:'R',visible:false}}}
+    };
+}
+
+function composition(entries) {
+    const colony = {};
+    for (const [name, body, assignment] of entries) {
+        Game.creeps[name] = body;
+        colony[name] = {room:'A', spawning:body.spawning, ...assignment};
+    }
+    return workforce.assessColony(colony,sampleRealm());
+}
+
+test('each breakdown reconciles with the Colony and preserves a remote route across travel',()=>{
+    const entries = [
+        ['miner',bee(WORK,WORK,MOVE),{role:'harvester',source:'local'}],
+        ['worker',bee(WORK,CARRY,MOVE),{role:'worker',source:'local'}],
+        ['remote',bee(CARRY,CARRY,MOVE),{role:'remoteWorker',remoteRoom:'R',source:'far'}],
+        ['upgrade',bee(WORK,CARRY,MOVE),{role:'upgrader'}],
+        ['drone',bee(CARRY,MOVE),{role:'drone'}],
+        ['scout',bee(MOVE),{role:'scout',targetRoom:'X',room:'Y'}]
+    ];
+    const report = composition(entries);
+    const {totals, bySource, byRole, byAssignment, byAssignedRoom, byLocation} = report;
+    assert.equal(totals.population,6);
+    assert.equal(totals.bodyCost,950);
+    assert.equal(totals.capabilities.harvest,8);
+    assert.equal(totals.capabilities.carry,250);
+    assert.deepEqual(totals.allocated,{harvest:4,haulCapacity:150,distributionCapacity:50,upgrade:1});
+    assert.equal(byRole.worker.capabilities.harvest,2);
+    assert.equal(byRole.worker.allocated.harvest,0);
+    assert.equal(byAssignment.haul.population,2);
+    assert.equal(bySource.local.allocated.harvest,4);
+    assert.equal(bySource.local.allocated.haulCapacity,50);
+    assert.equal(bySource.idle.population,0);
+    assert.equal(bySource.far.allocated.haulCapacity,100);
+    assert.equal(bySource.none.population,3);
+    assert.equal(byAssignedRoom.R.population,1);
+    assert.equal(byAssignedRoom.X.population,1);
+    assert.equal(byLocation.A.population,5);
+    assert.equal(byLocation.Y.population,1);
+    for (const groups of [bySource,byRole,byAssignment,byAssignedRoom,byLocation]) {
+        for (const field of ['population','spawned','spawning','bodyCost']) {
+            assert.equal(Object.values(groups).reduce((n,g)=>n+g[field],0),totals[field]);
+        }
+        for (const key of Object.keys(totals.capabilities)) {
+            assert.equal(Object.values(groups).reduce((n,g)=>n+g.capabilities[key],0),totals.capabilities[key]);
+        }
+    }
+    Game.time++;
+    entries[2][2].room='R';
+    const next=composition(entries);
+    assert.equal(next.byLocation.R.population,1);
+    assert.equal(next.byLocation.A.population,4);
+    assert.deepEqual(next.byAssignedRoom.R,byAssignedRoom.R);
+});
+
+test('spawning, boosted and damaged Bees contribute only effective power',()=>{
+    const spawning=bee(WORK,MOVE);
+    spawning.spawning=true;
+    const damaged=bee(WORK,WORK,MOVE);
+    damaged.body[0].hits=0;
+    damaged.hits=200;
+    damaged.body[1].boost='UO';
+    const report=composition([
+        ['soon',spawning,{role:'harvester',source:'local'}],
+        ['hurt',damaged,{role:'harvester',source:'local'}]
+    ]);
+    const group=report.bySource.local;
+    assert.equal(group.population,2);
+    assert.equal(group.spawned,1);
+    assert.equal(group.spawning,1);
+    assert.equal(group.damaged,1);
+    assert.equal(group.bodyCost,400);
+    assert.equal(group.allocated.harvest,6);
+    assert.equal(group.capabilities.harvest,6);
+});
+
+test('missing assignments and bodies stay visible without inventing capacity',()=>{
+    const report=composition([
+        ['missing',bee(WORK,MOVE),{role:'harvester'}],
+        ['lost',bee(CARRY,MOVE),{role:'remoteWorker',source:'far'}],
+        ['unknown',{},{}]
+    ]);
+    assert.equal(report.byAssignment.unknown.population,3);
+    assert.equal(report.byAssignedRoom.unknown.population,2);
+    assert.equal(report.totals.unassessed,1);
+    assert.equal(report.totals.allocated.harvest,0);
+    assert.equal(report.totals.allocated.haulCapacity,0);
+});
+
+test('empty Colony reports known rooms and uncovered sources without phantom workers',()=>{
+    const report=composition([]);
+    assert.equal(report.totals.population,0);
+    assert.equal(report.bySource.local.allocated.harvest,0);
+    assert.equal(report.byAssignedRoom.A.population,0);
+    assert.equal(report.byAssignedRoom.R.population,0);
+    assert.deepEqual(Object.keys(report.byRole),[]);
+});
+
+test('Queen reports stay separate when a remote Bee visits another home',()=>{
+    Object.assign(global,{FIND_HOSTILE_CREEPS:1,FIND_STRUCTURES:2,FIND_SOURCES:3,
+        FIND_MY_STRUCTURES:4,FIND_CONSTRUCTION_SITES:5,FIND_DROPPED_RESOURCES:6});
+    for (const name of ['A','B']) {
+        const room = Game.rooms[name] = {name,controller:{my:true,level:1},find:()=>[]};
+        Game.spawns[name] = {room,spawning:true};
+    }
+    const courier = Game.creeps.courier = bee(CARRY,MOVE);
+    courier.room = Game.rooms.B;
+    courier.memory = {queen:'A',role:'remoteWorker',remoteRoom:'R',source:{id:'far'}};
+    const scout = Game.creeps.scout = bee(MOVE);
+    scout.room = Game.rooms.B;
+    scout.memory = {queen:'B',role:'scout',targetRoom:'X'};
+    const census = require('counselor.census');
+    census(require('ai.queen').observe);
+    const {A,B} = global.bombus.census.queens;
+    assert.equal(A.composition.byLocation.B.population,1);
+    assert.equal(A.composition.bySource.far.allocated.haulCapacity,50);
+    assert.equal(A.composition.byAssignedRoom.R.population,1);
+    assert.equal(B.composition.byAssignedRoom.X.population,1);
+    assert.equal(B.composition.totals.population,1);
+    assert.equal(B.composition.totals.capabilities.carry,0);
+    assert.equal(B.composition.bySource.far,undefined);
+    delete Game.creeps.courier;
+    Game.time++;
+    census(require('ai.queen').observe);
+    assert.equal(global.bombus.census.queens.A.composition.totals.population,0);
 });
