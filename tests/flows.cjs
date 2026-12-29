@@ -71,6 +71,7 @@ test('cargo, salvage and internal transfers do not create income',()=>{
     assert.equal(last.pickupEstimate,7);
     assert.equal(last.withdrawn,48);
     assert.equal(last.delivered,40);
+    assert.equal(last.homeDelivered,40);
     assert.equal(last.internal,88);
     assert.equal(last.net,0);
     assert.equal(last.unexplained,0);

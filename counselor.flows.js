@@ -44,14 +44,14 @@ function capture(queen) {
         const spawn = Game.spawns[name];
         if (spawn) spawns.set(name, spawn.spawning && spawn.spawning.name);
     }
-    return {total:inv.resources.energy.total, complete:inv.complete, scope:rooms.join(','),
+    return {home:queen.name, total:inv.resources.energy.total, complete:inv.complete, scope:rooms.join(','),
         logs, sources, actors, spawns, pickups, decayEstimate};
 }
 
 function measure(old, now) {
     const spend = {spawn:0, build:0, repair:0, upgrade:0, defense:0};
     const flow = {tick:prior.tick, harvested:0, bySource:{}, imports:0, exports:0,
-        internal:0, delivered:0, withdrawn:0, pickupEstimate:0, spend, missingLogs:[]};
+        internal:0, delivered:0, homeDelivered:0, withdrawn:0, pickupEstimate:0, spend, missingLogs:[]};
     for (const room of old.logs) {
         const log = events.read(room);
         if (!log) {
@@ -68,6 +68,8 @@ function measure(old, now) {
                 if (actor && target) {
                     flow.internal += amount;
                     if (actor === 'bee' && target !== 'bee') flow.delivered += amount;
+                    if (room === old.home && actor === 'bee' &&
+                        ['spawn','extension','tower','storage'].includes(target)) flow.homeDelivered += amount;
                     if (actor !== 'bee' && target === 'bee') flow.withdrawn += amount;
                 } else if (actor && prior.owners.has(data.targetId)) flow.exports += amount;
                 else if (target && prior.owners.has(objectId)) flow.imports += amount;
@@ -115,7 +117,7 @@ function measure(old, now) {
 // Update both rolling windows in constant time, sharing the same sample ring.
 const windows = [100, 1500];
 const keys = ['harvested','imports','exports','spent','spawnSpent','operatingNet','decayEstimate','net','stockChange','unexplained',
-    'delivered','withdrawn','pickupEstimate'];
+    'delivered','homeDelivered','withdrawn','pickupEstimate'];
 function trends(history, tick, flow) {
     const slot = tick % windows[1];
     const sample = {tick, bySource:flow.bySource};

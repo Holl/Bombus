@@ -161,6 +161,8 @@ test('critical bucket and budget exhaustion preserve defense, spawn and Bee exec
     assert.equal(r.mode,'critical');
     assert.equal(r.tasks["A/economist"].status,"budget");
     assert.equal(r.tasks.activity.status,'paused');
+    assert.equal(r.tasks.treasury.status,'budget');
+    assert.equal(global.bombus.census.treasury,undefined);
     assert.equal(r.tasks.empress.status,'paused');
     assert.equal(r.tasks['A/workforce'].status,'budget');
     assert.equal(r.tasks['A/lifecycle'].status,'dependency');
@@ -181,6 +183,9 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     assert.equal(global.bombus.census.queens.A.lifecycle.tick,100);
     assert.equal(global.bombus.census.queens.A.forecast.tick,100);
     assert.equal(global.bombus.census.queens.A.reserve.tick,100);
+    assert.equal(global.bombus.census.treasury.tick,100);
+    assert.equal(global.bombus.census.queens.A.contribution.offer,0);
+    assert.equal(Memory.bombusCommitments,undefined);
     assert.equal(global.bombus.scheduler.tasks['A/reserve'].status,'ran');
     assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'ran');
     Game.time++;
@@ -189,6 +194,7 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     assert.equal(global.bombus.census.queens.A.lifecycle,undefined);
     assert.equal(global.bombus.census.queens.A.forecast,undefined);
     assert.equal(global.bombus.census.queens.A.reserve,undefined);
+    assert.equal(global.bombus.census.treasury,undefined);
     assert.equal(global.bombus.scheduler.tasks['A/reserve'].status,'dependency');
     assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'dependency');
     assert.equal(global.bombus.scheduler.tasks['A/workforce'].status,'budget');
@@ -198,6 +204,7 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     main.loop();
     assert.ok(global.bombus.census.queens.A.composition);
     assert.equal(global.bombus.scheduler.tasks['A/lifecycle'].status,'notDue');
+    assert.deepEqual(global.bombus.census.treasury.missing,['A']);
     assert.equal(global.bombus.scheduler.tasks.empress.status,'notDue');
     Game.time++;
     Game.cpu.bucket=10000;

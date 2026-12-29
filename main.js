@@ -17,6 +17,7 @@ var runQueen = require('ai.queen')
 var runEmpress =  require('ai.empress');
 var runCaptain =  require('counselor.captain');
 
+const treasury = require('counselor.treasury');
 const scheduler = require('counselor.scheduler');
 
 // Existing orders remain in Memory between strategic reviews. End successful
@@ -58,6 +59,10 @@ function runTick() {
     scheduler.run('activity', null, () => db.guard('activity',
         () => activity.finish(global.bombus.census.queens)));
     scheduler.drain();
+    scheduler.run('treasury', null, () => db.guard('treasury', () => {
+        const census = global.bombus.census;
+        census.treasury = treasury.summarize(census, Memory.census, Memory.bombusCommitments);
+    }));
 }
 
 module.exports.loop = function () {

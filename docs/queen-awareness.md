@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. The sections on staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -436,3 +436,43 @@ A capable source has a local Harvester with working harvest power and a local Wo
 - Each cumulative window shows the reserve plus replacement bills and the gap assuming no income or other spending. `projectedShortfall` instead uses the existing forecast balance adjusted for excluded stores. It is null when projections are unavailable. `firstDeadlineBelowTargetIn` checks each available deadline balance, including dips between windows. A null value can also mean the projection is still warming up.
 
 Funding above the target alone does not establish surplus. Check forecast coverage, local risks and delivery timing before considering any future offer.
+
+## 1B.3e — Available surplus and imperial contributions
+
+The Empress can inspect a donor-by-donor report after the Queen assessments finish. The report has no effect on room actions or imperial orders. It makes no pledges and sends no resources. The Scheduler can skip the treasury task on a busy tick. Each fresh Census starts without a treasury, so no old balance carries forward.
+
+```js
+JSON.stringify(global.bombus.census.treasury.totals)
+global.bombus.census.treasury.byQueen
+global.bombus.census.queens.E24S3.contribution
+global.bombus.census.treasury.review
+global.bombus.census.treasury.missing
+global.bombus.scheduler.tasks.treasury
+```
+
+### What a Queen can offer
+
+The initial policy asks what existing energy could support a project after protecting the Hive. It assumes no future income for this calculation. It counts the full 1,500-tick replacement scenario once plus remaining site construction, ordinary repairs and tower refill. It excludes unscheduled fortification targets. It never adds overlapping windows or subtracts projected operating costs again.
+
+```text
+local = replacements + construction + repairs + tower refill
+capacity = max(0, min(movable, eligible - reserve - local))
+available = max(0, capacity - outstanding commitments)
+```
+
+The movable limit keeps spawn and extension energy local. An incomplete inventory, unknown replacement obligations, unknown site progress or unreliable ledger suppresses the reported available amount. The report shows a local shortfall separately from an unfunded pledge.
+
+The Queen's `offer` can be lower than her arithmetic `available` amount. The initial policy withholds offers during recovery, a home or visible mining-room threat, an unknown or imminent controller downgrade (100 ticks), replacement risk, a projected reserve breach or an accepted spawn awaiting confirmation. The Queen also needs at least 100 consecutive samples, positive recurring income after workforce maintenance, a productive local supply route, movable energy and evidence of a home delivery. See `reasons` for every applicable hold.
+
+The flow field `homeDelivered` counts internal Bee deliveries into home spawns, extensions, towers and storage. It provides evidence of local logistics. An offer is denominated in energy at the donor Hive. A project still needs a route, delivery cost and timing before cross-room use. No spawn time is pledged.
+
+### Reading the virtual treasury
+
+The optional input `Memory.bombusCommitments` is a map keyed by unique pledge ID. The reporting code never creates or edits it. Each record has a donor room in `queen`, an original energy `amount`, and optional `allocated`, `spent`, `released` and `expiresAt` fields. Counts are nonnegative integers. Allocation means the portion still assigned to a project. Spent and released amounts are separate cumulative dispositions.
+
+For a pledge of 1,000 with 100 spent, 200 released and 300 currently allocated, 700 remains committed and 400 is unallocated. Only 700 reduces further offers. Stock already reflects spent energy. Expiration flags outstanding funds for review until explicitly reconciled.
+
+- `totals.offer` sums new estimates. It contributes nothing to the confirmed balance.
+- `totals.committed` equals allocated plus unallocated across valid records. `confirmedFree` includes only unallocated balances from donors passing the current checks. These fields partition or describe the same resources and must never be added together.
+- `byQueen` retains donor location, outstanding pledge IDs, amounts, reasons and coverage. `missing` lists absent or deferred assessments. `review` flags donors with unresolved commitments or invalid entries. An invalid entry without a known donor blocks all offers and appears in `invalid`.
+- An absent Queen, incomplete observations, a threat or insufficient backing suspends use of that donor's commitments. The report preserves the outstanding values until reconciliation. No automatic transfer, allocation, cancellation or reassignment occurs.
