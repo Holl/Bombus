@@ -207,6 +207,7 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     assert.equal(global.bombus.scheduler.systems.infrastructure.calls,1);
     assert.equal(global.bombus.census.queens.A.security.defense.tick,100);
     assert.equal(global.bombus.census.queens.A.security.readiness.tick,100);
+    assert.equal(global.bombus.scheduler.tasks['A/sustain'],undefined);
     assert.equal(global.bombus.census.queens.A.security.exposure.tick,100);
     assert.equal(global.bombus.scheduler.systems.maintenance.calls,1);
     assert.equal(global.bombus.scheduler.systems.construction.calls,1);
@@ -278,4 +279,27 @@ test('a failed census still publishes profiling without running dependent work',
     assert.equal(global.bombus.scheduler.systems.imperialCensus.calls,1);
     assert.equal(global.bombus.scheduler.systems.queens,undefined);
     assert.deepEqual(global.bombus.scheduler.tasks,{});
+});
+
+test('a contact activates sustain forecasts and peace clears them on the next tick',()=>{
+    Object.assign(global,{FIND_HOSTILE_CREEPS:1,FIND_MY_STRUCTURES:2,FIND_SOURCES:3,
+        FIND_STRUCTURES:4,FIND_DROPPED_RESOURCES:5,FIND_CONSTRUCTION_SITES:6,
+        ATTACK:'attack',RANGED_ATTACK:'ranged_attack',TOUGH:'tough',CREEP_SPAWN_TIME:3,
+        STRUCTURE_TOWER:'tower',RESOURCE_ENERGY:'energy'});
+    Game.time=922;
+    const visitor={id:'visitor',owner:{username:'red'},pos:{x:10,y:10},
+        hits:100,hitsMax:100,body:[{type:MOVE,hits:100}],getActiveBodyparts:t=>Number(t===MOVE)};
+    const room=Game.rooms.A={name:'A',energyAvailable:0,energyCapacityAvailable:300,
+        controller:{my:true,level:1},find:type=>type===FIND_HOSTILE_CREEPS ? [visitor] : []};
+    Game.spawns.home={room,spawning:{remainingTime:5}};
+    main.loop();
+    assert.equal(global.bombus.scheduler.tasks['A/sustain'].status,'ran');
+    const result=global.bombus.census.queens.A.security.sustain.hive.visitor;
+    assert.equal(result.supported.outcome,'holding');
+    assert.equal(result.supported.remaining,100);
+    room.find=()=>[];
+    Game.time++;
+    main.loop();
+    assert.equal(global.bombus.scheduler.tasks['A/sustain'],undefined);
+    assert.equal(global.bombus.census.queens.A.security.sustain,undefined);
 });

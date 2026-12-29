@@ -41,6 +41,8 @@ function inspect(bee, design) {
     // Approximate incoming damage to exhaust remaining hits without healing.
     // Only the hits left on each boosted TOUGH part receive its reduction.
     let effectiveHits = 0;
+    // Keep the depth of armor and HEAL parts, including parts healing can restore.
+    const layers = [];
     let disabled = 0;
     let boosted = 0;
     for (const part of bee.body) {
@@ -48,12 +50,16 @@ function inspect(bee, design) {
         hits.push(part.hits);
         boosts.push(part.boost);
         if (part.boost) boosted++;
+        const bonus = part.boost && BOOSTS[type] && BOOSTS[type][part.boost] || {};
+        if (bonus.damage || type === 'heal') {
+            layers.push(Object.freeze({below:bee.hitsMax - hits.length * 100,
+                ratio:bonus.damage || 1, heal:type === 'heal' ? HEAL_POWER * (bonus.heal || 1) : 0}));
+        }
         if (part.hits <= 0) {
             disabled++;
             continue;
         }
         active[type] = (active[type] || 0) + 1;
-        const bonus = part.boost && BOOSTS[type] && BOOSTS[type][part.boost] || {};
         effectiveHits += part.hits / (bonus.damage || 1);
         if (bee.spawning) continue;
         switch (type) {
@@ -88,7 +94,7 @@ function inspect(bee, design) {
     // A miner can drop energy on the ground. Spending energy requires cargo space.
     if (!power.carry) power.build = power.repair = power.upgrade = 0;
     const profile = Object.freeze({
-        design, hits: bee.hits, effectiveHits, hitsMax: bee.hitsMax, spawning: !!bee.spawning,
+        layers:Object.freeze(layers), design, hits: bee.hits, effectiveHits, hitsMax: bee.hitsMax, spawning: !!bee.spawning,
         activeParts: Object.freeze(active), disabled, boosted,
         capabilities: Object.freeze(power)
     });

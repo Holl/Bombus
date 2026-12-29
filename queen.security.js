@@ -37,7 +37,7 @@ function capabilities(unit, kind) {
     const profile = body.assess(unit);
     const {activeParts, disabled, boosted, effectiveHits, spawning} = profile;
     const {attack, rangedAttack, heal, rangedHeal, dismantle, claim, fatigueRecovery} = profile.capabilities;
-    return {activeParts, disabled, boosted, effectiveHits, spawning, fatigue:unit.fatigue,
+    return {layers:profile.layers, activeParts, disabled, boosted, effectiveHits, spawning, fatigue:unit.fatigue,
         attack, rangedAttack, heal, rangedHeal, dismantle, claim, fatigueRecovery};
 }
 
