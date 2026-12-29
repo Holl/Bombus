@@ -8,7 +8,7 @@ const main = require('main');
 Object.assign(global, {
     MOVE:'move', WORK:'work', CARRY:'carry', CLAIM:'claim', TOUGH:'tough',
     HEAL:'heal', ATTACK:'attack', RANGED_ATTACK:'ranged_attack',
-    CREEP_SPAWN_TIME:3, HARVEST_POWER:2, CARRY_CAPACITY:50, BUILD_POWER:5,
+    CREEP_LIFE_TIME:1500, CREEP_CLAIM_LIFE_TIME:600, CREEP_SPAWN_TIME:3, HARVEST_POWER:2, CARRY_CAPACITY:50, BUILD_POWER:5,
     REPAIR_POWER:100, UPGRADE_CONTROLLER_POWER:1, DISMANTLE_POWER:50,
     ATTACK_POWER:30, RANGED_ATTACK_POWER:10, HEAL_POWER:12, RANGED_HEAL_POWER:4,
     BODYPART_COST:{move:50,work:100,carry:50,attack:80,ranged_attack:150,heal:250,claim:600,tough:10},
@@ -116,6 +116,8 @@ test('Queen publishes only her own Bee profiles without changing orders or Memor
     const report = global.bombus.census.queens.A.composition;
     assert.equal(report.totals.population,1);
     assert.equal(report.byRole.starter.spawning,1);
+    assert.deepEqual(global.bombus.census.queens.A.lifecycle.spawning,['mine']);
+    assert.equal(JSON.stringify(Memory).includes('lifecycle'),false);
     assert.equal(JSON.stringify(Memory).includes('composition'),false);
     assert.equal(JSON.stringify(worker.memory),before);
     assert.equal(JSON.stringify(Memory).includes('physical'),false);
@@ -281,4 +283,152 @@ test('Queen reports stay separate when a remote Bee visits another home',()=>{
     Game.time++;
     census(require('ai.queen').observe);
     assert.equal(global.bombus.census.queens.A.composition.totals.population,0);
+});
+
+function lifecycleFixture() {
+    const home = {name:'W0N0', energyNow:200, energyMax:800,
+        sources:[{id:'src',x:22,y:10}]};
+    const snapshot = {name:home.name, colony:{}, realm:{home, remotes:{}}, hive:{spawns:[]}};
+    function spawn(name, remaining, x=10) {
+        snapshot.hive.spawns.push(name);
+        Game.spawns[name] = {pos:{x,y:10}, spawning:remaining ? {remainingTime:remaining} : null};
+    }
+    function member(name, ttl, body, assignment={}) {
+        Game.creeps[name] = body;
+        snapshot.colony[name] = {role:'harvester', source:'src', room:home.name,
+            spawning:!!body.spawning,ttl,...assignment};
+    }
+    function forecast(horizon) {
+        workforce.assessColony(snapshot.colony, snapshot.realm);
+        return workforce.forecastLifecycle(snapshot,horizon);
+    }
+    return {spawn, member, forecast, snapshot};
+}
+
+test('forecast separates natural deaths from deadlines and sums losses through the horizon',()=>{
+    const {spawn, member, forecast} = lifecycleFixture();
+    spawn('home',5);
+    member('scout',14,bee(MOVE),{role:'scout',targetRoom:'E0N0'});
+    member('miner',20,bee(WORK,WORK,MOVE));
+    member('worker',101,bee(CARRY,MOVE),{role:'worker'});
+    const f = forecast();
+    assert.deepEqual(f.departures.map(row=>row.name),['scout','miner','worker']);
+    assert.equal(f.departures[0].expiresAt,114);
+    assert.equal(f.departures[1].capabilitiesLost.harvest,4);
+    assert.equal(f.expiring.population,2);
+    assert.equal(f.expiring.bodyCost,300);
+    assert.equal(f.expiring.allocated.harvest,4);
+    assert.equal(f.expiring.allocated.haulCapacity,0);
+    const [miner,scout] = f.replacements;
+    assert.equal(miner.name,'miner');
+    assert.equal(miner.spawnTicks,9);
+    assert.equal(miner.travelMin,10);
+    assert.equal(miner.latestStart,1);
+    assert.equal(miner.startIn,5);
+    assert.equal(miner.slack,-4);
+    assert.equal(miner.affordableNow,false);
+    assert.equal(scout.startIn,14);
+    assert.equal(scout.spawnOnly,true);
+    assert.equal(scout.slack,-3);
+    assert.equal(f.summary.atRisk,2);
+    assert.equal(f.summary.averageTTL,45);
+    assert.equal(forecast(14).expiring.population,1);
+});
+
+test('CLAIM lifespan, current damage and spawning work have separate accounting',()=>{
+    const {spawn, member, forecast} = lifecycleFixture();
+    spawn('one',7);
+    spawn('two',0);
+    const reserver = bee(CLAIM,MOVE);
+    reserver.body[0].hits=0;
+    reserver.hits=100;
+    member('reserver',30,reserver,{role:'reserver',remoteRoom:'E0N0'});
+    member('miner',45,bee(WORK,MOVE));
+    const pending=bee(WORK,MOVE);
+    pending.spawning=true;
+    member('pending',undefined,pending);
+    const f=forecast();
+    assert.deepEqual(f.spawning,['pending']);
+    assert.equal(f.replacements.length,2);
+    assert.equal(f.summary.replacementCost,800);
+    assert.equal(f.summary.energyPerTick,650/600+150/1500);
+    assert.equal(f.summary.spawnTicksPerTick,6/600+6/1500);
+    assert.equal(f.summary.spawnLoad,(6/600+6/1500)/2);
+    assert.equal(f.departures[0].capabilitiesLost.claim,0);
+    assert.equal(f.replacements[0].spawn,'two');
+    assert.equal(f.replacements[1].startIn,6);
+});
+
+test('simultaneous replacements obey the Queen start limit and never overlap a spawn',()=>{
+    const {spawn, member, forecast} = lifecycleFixture();
+    spawn('one',0);
+    spawn('two',0);
+    for (const name of ['a','b','c','d']) member(name,16,bee(WORK,MOVE));
+    const f=forecast();
+    assert.deepEqual(f.replacements.map(row=>row.startIn),[0,1,6,7]);
+    assert.deepEqual(f.replacements.map(row=>row.slack),[0,-1,-6,-7]);
+    assert.equal(f.summary.atRisk,3);
+    assert.equal(f.summary.spawnLoad,4*6/1500/2);
+});
+
+test('remote travel across the meridian falls back to spawn-only without vision',()=>{
+    const {spawn, member, forecast, snapshot} = lifecycleFixture();
+    spawn('west',0,47);
+    snapshot.realm.remotes.E0N0={observation:{name:'E0N0',sources:[{id:'far',x:5,y:10}]}};
+    member('remote',100,bee(CARRY,MOVE),{role:'remoteWorker',remoteRoom:'E0N0',source:'far'});
+    const visible=forecast();
+    assert.equal(visible.replacements[0].travelMin,6);
+    assert.equal(visible.expiring.allocated.haulCapacity,50);
+    snapshot.realm.remotes.E0N0.observation={name:'E0N0',visible:false};
+    const unseen=forecast().replacements[0];
+    assert.equal(unseen.travelMin,null);
+    assert.equal(unseen.spawnOnly,true);
+    assert.equal(unseen.latestStart,94);
+});
+
+test('unavailable bodies and spawns cannot create fictitious replacement slots',()=>{
+    const {spawn, member, forecast} = lifecycleFixture();
+    spawn('inactive',0);
+    Game.spawns.inactive.isActive=()=>false;
+    member('tooLarge',8,bee(CLAIM,CLAIM,MOVE));
+    member('small',9,bee(WORK,MOVE));
+    const f=forecast();
+    assert.equal(f.summary.spawnLoad,null);
+    assert.equal(f.summary.atRisk,2);
+    assert.equal(f.replacements[0].blocked,'bodyExceedsCapacity');
+    assert.equal(f.replacements[1].blocked,'noKnownSpawnAvailability');
+    spawn('ready',0);
+    assert.equal(forecast().replacements[1].startIn,0);
+});
+
+test('unknown TTL or missing physical data stays explicit, and empty forecasts are safe',()=>{
+    const {spawn, member, forecast} = lifecycleFixture();
+    spawn('home',0);
+    assert.equal(forecast().summary.averageTTL,null);
+    member('unknown',undefined,bee(WORK,MOVE));
+    member('missing',0,{});
+    const f=forecast();
+    assert.deepEqual(f.unknownLifetime,['unknown']);
+    assert.deepEqual(f.unassessed,['missing']);
+    assert.equal(f.departures[0].capabilitiesLost,null);
+    assert.equal(f.expiring.unassessed,1);
+    assert.equal(f.replacements.length,0);
+    assert.equal(f.summary.replacementCost,150);
+});
+
+test('a deadline today distinguishes energy shortfall from future demand',()=>{
+    const {spawn,member,forecast,snapshot}=lifecycleFixture();
+    spawn('home',0);
+    member('miner',19,bee(WORK,WORK,MOVE));
+    const first=forecast();
+    assert.equal(first.summary.dueNow,1);
+    assert.equal(first.summary.atRisk,1);
+    assert.equal(first.replacements[0].slack,0);
+    assert.equal(first.replacements[0].risk,'energyShortfall');
+    snapshot.realm.home.energyNow=250;
+    Game.time++;
+    const second=forecast();
+    assert.equal(second.summary.atRisk,0);
+    assert.equal(second.replacements[0].affordableNow,true);
+    assert.equal(first.replacements[0].risk,'energyShortfall');
 });
