@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname,'..');
 require('node:module').Module._initPaths();
 const security = require('queen.security');
-Object.assign(global,{STRUCTURE_TOWER:"tower",FIND_HOSTILE_CREEPS:1,FIND_HOSTILE_POWER_CREEPS:2,FIND_MY_STRUCTURES:3,
+Object.assign(global,{TOWER_ENERGY_COST:10,STRUCTURE_TOWER:"tower",FIND_HOSTILE_CREEPS:1,FIND_HOSTILE_POWER_CREEPS:2,FIND_MY_STRUCTURES:3,
     EVENT_ATTACK:1,EVENT_HEAL:6,EVENT_ATTACK_CONTROLLER:4,EVENT_ATTACK_TYPE_HIT_BACK:5});
 const unit = (id,username='visitor',hits=500,x=0) =>
     ({id,name:id,owner:{username},hits,hitsMax:1000,pos:{x,y:10}});
@@ -55,6 +55,8 @@ test('two distinct border returns after verified shots flag possible draining, i
     step([]);
     const again=step([unit('tank','visitor',1000)]);
     assert.equal(again.contacts[0].shots,2);
+    assert.deepEqual(again.tactics,[{type:'possibleTowerDrain',id:'tank',owner:'visitor',last:15,
+        confidence:'moderate',returns:2,healthierReturns:2,shots:2,energy:20}]);
     assert.deepEqual(again.signals,[{type:'possibleTowerDrain',id:'tank',tick:15,borderReturns:2,healthierReturns:2}]);
     assert.deepEqual(step([unit('tank')]).signals,[]);
 });
@@ -183,4 +185,64 @@ test('remote totals use local vision and become unknown on loss of sight',()=>{
     snapshot.realm.remotes.R.observation.visible=false;
     Game.time++;
     assert.equal(security.assess(snapshot,Game.time).remotes.R.byOwner,null);
+});
+
+test('a diversion needs a separate same-owner attacker against a verified local target',()=>{
+    const group=[unit('tank'),unit('striker'),unit('third','blue')];
+    snapshot.realm.home.assets=[{id:'spawn',type:'spawn',my:true}];
+    step(group);
+    const attacks=[shot(),shot('striker','spawn')];
+    const first=step(group,attacks);
+    assert.equal(first.tactics[0].partner,'striker');
+    assert.equal(first.tactics[0].confidence,'low');
+    const repeat=step(group,attacks);
+    assert.equal(repeat.tactics[0].confidence,'moderate');
+    assert.equal(first.tactics[0].ticks,1);
+    const other=step(group,[shot(),shot('third','spawn'),shot('striker','stranger')]);
+    assert.equal(other.tactics[0].ticks,2);
+    assert.equal(other.tactics[0].last,11);
+    assert.equal(step(group,null).tactics.length,0);
+    assert.deepEqual(step(group,[...attacks,shot('tower','striker')]).tactics,[]);
+});
+test('mass attacks count once and a lost Bee remains attributable on its final tick',()=>{
+    const group=[unit('a')];
+    snapshot.colony={a:{id:'worker',role:'worker',room:'A'},b:{id:'miner',role:'harvester',room:'A'}};
+    step(group);
+    assert.deepEqual(step(group,[shot('a','worker'),shot('a','miner')]).tactics,[]);
+    snapshot.colony={};
+    const r=step([],[shot('a','miner')]);
+    assert.equal(r.tactics[0].type,'harassment');
+    assert.equal(r.tactics[0].targetType,'harvester');
+    assert.equal(r.tactics[0].ticks,2);
+    for(let i=0;i<50;i++) step();
+    assert.deepEqual(step().tactics,[]);
+});
+test('support requires observed positive healing by a distinct same-owner unit',()=>{
+    const group=[unit('a'),unit('h'),unit('third','blue')];
+    snapshot.realm.home.assets=[{id:'tower',my:true,type:'tower'}];
+    const heal=(objectId,amount=12)=>({event:EVENT_HEAL,objectId,data:{targetId:'a',amount}});
+    step(group);
+    const attack=shot('a','tower');
+    assert.deepEqual(step(group,[attack,heal('a'),heal('third'),heal('h',0)]).tactics,[]);
+    const r=step(group,[attack,heal('h')]);
+    assert.equal(r.tactics[0].type,'supportedAttack');
+    assert.equal(r.tactics[0].partner,'h');
+});
+test('unseen remote breaks tactical continuity and keeps Hive evidence separate',()=>{
+    const remote=snapshot.realm.remotes.R={observation:{...snapshot.realm.home,name:'R',
+        assets:[{id:'tower',type:'tower',my:true}]},lastSeen:10};
+    Game.rooms.R={...live,units:[unit('tank'),unit('a')]};
+    const check=()=>{
+        const r=security.assess(snapshot,Game.time);
+        Game.time++;
+        assert.deepEqual(r.hive.tactics,[]);
+        return r.remotes.R.tactics;
+    };
+    check();
+    Game.rooms.R.log=[shot(),shot('a','tower')];
+    assert.equal(check().length,1);
+    remote.observation.visible=false;
+    assert.equal(check(),null);
+    remote.observation.visible=true;
+    assert.deepEqual(check(),[]);
 });

@@ -1,3 +1,4 @@
+const tactics = require('queen.tactics');
 const body = require('tools.body');
 const events = require('tools.events');
 const exempt = username => username === 'staxwell' || username === 'Huggable_Shark';
@@ -119,7 +120,7 @@ function engagement(name, prior, tick) {
     return result;
 }
 
-function observe(room, prior, tick, lastSeen) {
+function observe(room, prior, tick, lastSeen, colony) {
     const visible = room.visible;
     const units = visible ? contacts(room) : [];
     const present = new Set(units.map(c => c.id));
@@ -141,6 +142,7 @@ function observe(room, prior, tick, lastSeen) {
             record.visitShots++;
             targeted.add(shot.target);
         }
+        if (action.status === 'observed') tactics.interpret(prior,action,records,targeted);
         for (const id of targeted) {
             if (attackers.size > (attackers.has(id) ? 1 : 0)) {
                 signals.push({type:'otherAttackerDuringFire', id, tick:tick-1});
@@ -148,7 +150,13 @@ function observe(room, prior, tick, lastSeen) {
         }
     }
     for (const [id,r] of records) {
-        if (!visible) r.gap = true;
+        if (!visible || (action.status === 'unobserved' && prior.present.has(id))) {
+            r.gap = true;
+            r.borderReturns = r.healthierReturns = r.returnShots = 0;
+            delete r.diversion;
+            delete r.harassment;
+            delete r.supportedAttack;
+        }
         else if (!present.has(id) && prior.present.has(id) && !r.gap) {
             r.absentSince = tick;
             r.borderWithdrawal = r.border && r.visitShots > 0;
@@ -162,6 +170,8 @@ function observe(room, prior, tick, lastSeen) {
             if (!r.gap) {
                 r.returns++;
                 if (r.borderWithdrawal && c.border) {
+                    r.lastReturn = tick;
+                    r.returnShots = (r.returnShots || 0) + r.visitShots;
                     r.borderReturns++;
                     if (c.hits > r.hits) r.healthierReturns++;
                     if (r.borderReturns >= 2) {
@@ -187,7 +197,9 @@ function observe(room, prior, tick, lastSeen) {
     const report = {status:!visible ? 'unknown' : present.size ? 'present' : 'clear',
         lastSeen:visible ? tick : lastSeen, contacts:units.map(c => records.get(c.id)),
         byOwner:visible ? byOwner(units) : null, recent, previousTick:action, signals};
-    return {visible, present, towers, records, report};
+    report.tactics = visible ? tactics.findings(records,tick) : null;
+    const targets = present.size ? tactics.targets(room,colony) : null;
+    return {visible, present, towers, records, report, targets};
 }
 
 function assess(snapshot, tick) {
@@ -199,7 +211,7 @@ function assess(snapshot, tick) {
     const {name,realm} = snapshot;
     function roomReport(room, seen) {
         const key = name + '/' + room.name;
-        const state = observe(room, previous.get(key), tick, seen);
+        const state = observe(room, previous.get(key), tick, seen, snapshot.colony);
         current.set(key,state);
         return state.report;
     }

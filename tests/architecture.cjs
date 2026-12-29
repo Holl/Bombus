@@ -55,5 +55,7 @@ test('Security and Workforce use the same body tool without Security commissioni
     require('queen.workforce');
     assert.ok(dependencies('queen.workforce').includes('tools.body.js'));
     assert.ok(dependencies('queen.security').includes('tools.body.js'));
-    assert.ok(dependencies('queen.security').every(file=>file.startsWith('tools.')));
+    // queen.tactics is part of Security and must not call other Counselors.
+    assert.ok(dependencies('queen.security').every(file=>file.startsWith('tools.') || file === 'queen.tactics.js'));
+    assert.ok(dependencies('queen.tactics').every(file=>file.startsWith('tools.')));
 });
