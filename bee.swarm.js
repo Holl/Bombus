@@ -1,28 +1,4 @@
 const activity = require('tools.activity');
-var db = require('tools.debug');
-
-module.exports = function(){
-    var liveAttacks = Memory.census.empireObject.liveAttacks;
-    if (!liveAttacks.length) return;
-    const groups = Memory.census.empireObject.swarmArray;
-    for (const group in groups) {
-        for (const bee of groups[group]) {
-            for (const attack in liveAttacks){
-                var targetRoom = Game.creeps[bee].memory.targetRoom;
-                if (liveAttacks[attack].room == targetRoom){
-                    swarmBeeFunction(bee, liveAttacks[attack]);
-                    if (Game.creeps[bee].ticksToLive == 50){
-                        for (const swarm in Memory.census.empireObject.liveAttacks[attack].beesOnDeck){
-                            if (Memory.census.empireObject.liveAttacks[attack].beesOnDeck[swarm].swarmName == Game.creeps[bee].memory.swarmName){
-                                Memory.census.empireObject.liveAttacks[attack].beesOnDeck[swarm].swarmBees.push(Game.creeps[bee].memory.role)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 function swarmBeeFunction(beeName, attackInfo){
     var attackType = attackInfo.type;
@@ -145,17 +121,17 @@ function rushAttack(beeName, attackInfo){
             else if (extensions){
                 if(activity.act(bee, 'attack', extensions) == ERR_NOT_IN_RANGE) {
                     activity.act(bee, 'moveTo', extensions);
-                }  
+                }
             }
             else if (storage){
                 if(activity.act(bee, 'attack', storage) == ERR_NOT_IN_RANGE) {
                     activity.act(bee, 'moveTo', storage);
-                }  
+                }
             }
             else if (everythingElse){
                 if(activity.act(bee, 'attack', everythingElse) == ERR_NOT_IN_RANGE) {
                     activity.act(bee, 'moveTo', everythingElse);
-                }   
+                }
             }
         }
         else{
@@ -163,3 +139,5 @@ function rushAttack(beeName, attackInfo){
         }
     }
 }
+
+module.exports = swarmBeeFunction;

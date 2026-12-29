@@ -20,12 +20,55 @@ Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assess
 
 Controller ownership, observed rooms and imperial Territory are distinct. Census records ownership and visibility. Strategic control will require a separate imperial record. Combining all Realms cannot tell the Empress which other rooms she intends to defend.
 
+## Architecture and module names
+
+The Empress governs the Empire. Each Queen governs one Realm. They share code and tools. Each assessment belongs to the Queen whose observations went into it. A Counselor is a role within a governing scope. Its filename starts with the scope it serves.
+
+```text
+                               Empress
+                         strategy and orders
+                         /                 \
+                     Queen A             Queen B
+                     Realm A             Realm B
+                        |                   |
+                    Counselors          Counselors
+                        |                   |
+                 A's observations    B's observations
+                         \                 /
+                          Shared tool code
+                       Census, events, activity
+```
+
+Queens report local needs and contribution estimates to the imperial treasury. The Empress coordinates projects. Bees execute individual actions. The CPU Scheduler budgets optional work across all Realms.
+
+| Scope | Responsibility | Current modules |
+| --- | --- | --- |
+| Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.workforce.js` |
+| Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
+| Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
+| Bee | Role behavior for individual Bees, including members of imperial swarms | `bee.worker.js`, `bee.harvester.js`, `bee.swarm.js` and the other `bee.*` modules |
+
+### How one tick fits together
+
+1. `main.js` is the Screeps entry point. It coordinates the tick. The Queen's security module handles immediate tower defense before Census.
+2. The shared Census builds an imperial index and one snapshot per Queen. Visible room observations can be shared. Each Queen keeps her own assignments and mutable action queues.
+3. The Scheduler checks whether the Empress needs a strategic review. Each Queen runs her local actions. The imperial Captain dispatches individual swarm Bees.
+4. When CPU permits, shared activity monitoring and Queen assessments run. The treasury reads commitments, asks `queen.contribution.js` to assess each donor, and aggregates the replies. Its work remains advisory.
+5. Inspect `global.bombus.census.queens[roomName]` for local evidence, `global.bombus.census.treasury` for the imperial report and `global.bombus.scheduler` for timings and skipped tasks. Existing Memory keys and console paths stay the same.
+
+### Adding a module
+
+Use the governing scope for decisions, analysis and coordination. Use `tools.*` for reusable measurements and common operations. Keep individual role behavior under `bee.*`. Use the module name without the file extension in Screeps imports, for example `require('tools.census')`. Run `node --test tests/*.cjs` from the project root to check behavior and module boundaries.
+
+Phase 1B.4 will introduce Logistics as a shared tool. The proposed `tools.logistics.js` will measure supply routes once for the Counselors that need them. Workforce can interpret staffing needs, the Economist can evaluate delivery costs, and the Architect can assess infrastructure. The Queen decides how to respond. Early ground harvesting and ordinary decay can be expected while a container is missing or under construction.
+
 ## Who decides what
 
 | Authority | Responsibility |
 | --- | --- |
-| Census | Record visible facts, assignments, ownership, observation times and missing information. Distinguish owned rooms without spawns from active Queens. |
-| Queen | Govern one home room and its assigned mining operations. Assess production, staffing, maintenance, development, local danger and reserves. Choose her season, request help and offer affordable surplus. |
+| Shared Census tool | Record visible facts, assignments, ownership, observation times and missing information. Distinguish owned rooms without spawns from active Queens. |
+| Queen | Govern one home room and its assigned mining operations. Assess production, staffing, maintenance, development, local danger and reserves. Choose her season, report local needs and offer affordable surplus. |
 | Empress | Assess neighbors, diplomacy and future threats. Coordinate assistance, expansion and strategy. Allocate resources Queens have committed. |
 | Counselors | Calculate forecasts and recommend actions. Explain expected benefit, cost, urgency and uncertainty to the decision maker. |
 
@@ -279,7 +322,7 @@ When adding a Bee command, use `activity.act(bee, 'methodName', ...args)` and re
 
 Defense and Census run first. With a valid Census, each Queen continues spawning, running Bees and checking the Architect every tick. The Captain also runs every tick. The Architect must see controller level changes when they happen.
 
-The Scheduler chooses a starting mode from the [CPU bucket](https://docs.screeps.com/api/#Game.cpu). These initial tuning values live in `counselor.scheduler.js`. Job columns give minimum ticks between successful runs. The last column gives the total tick spending threshold for starting optional work as a percentage of the regular CPU allowance.
+The Scheduler chooses a starting mode from the [CPU bucket](https://docs.screeps.com/api/#Game.cpu). These initial tuning values live in `tools.scheduler.js`. Job columns give minimum ticks between successful runs. The last column gives the total tick spending threshold for starting optional work as a percentage of the regular CPU allowance.
 
 | Mode | Minimum bucket | Empress | Economist and Workforce (each) | Lifecycle | Activity | Threshold |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

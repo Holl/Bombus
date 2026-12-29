@@ -1,5 +1,5 @@
 // The reserve is a contingency held after planned bills. No orders or transfers.
-const spawner = require('counselor.beeSpawner');
+const spawner = require('queen.spawner');
 
 function localSupply(snapshot) {
     const home = snapshot.realm.home;

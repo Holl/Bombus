@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
-const flows = require('counselor.flows');
+const flows = require('queen.flows');
 const activity = require('tools.activity');
 Object.assign(global, {ENERGY_DECAY:1000, EVENT_TRANSFER:12, EVENT_HARVEST:5, EVENT_BUILD:4, EVENT_REPAIR:7,
     EVENT_UPGRADE_CONTROLLER:9, EVENT_ATTACK:1, EVENT_HEAL:6, STRUCTURE_CONTAINER:'container',
@@ -154,7 +154,7 @@ test('decay uses opening energy per pile and exposes the remaining discrepancy',
 });
 
 test('Economist starts projecting at 100 real intervals and removes past spawn costs',()=>{
-    const {forecast}=require('../counselor.forecast.js');
+    const {forecast}=require('../queen.forecast.js');
     a.realm.home.demand=[];
     a.hive.sites=[];
     a.hive.structures=[];

@@ -3,7 +3,7 @@ Object.assign(global, {FIND_TOMBSTONES:'tombstones', FIND_RUINS:'ruins'});
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
-const workforce = require('counselor.workforce');
+const workforce = require('queen.workforce');
 const main = require('main');
 
 Object.assign(global, {
@@ -270,8 +270,8 @@ test('Queen reports stay separate when a remote Bee visits another home',()=>{
     const scout = Game.creeps.scout = bee(MOVE);
     scout.room = Game.rooms.B;
     scout.memory = {queen:'B',role:'scout',targetRoom:'X'};
-    const census = require('counselor.census');
-    census(require('ai.queen').observe);
+    const census = require('tools.census');
+    census(require('queen').observe);
     const {A,B} = global.bombus.census.queens;
     assert.equal(A.composition.byLocation.B.population,1);
     assert.equal(A.composition.bySource.far.allocated.haulCapacity,50);
@@ -282,7 +282,7 @@ test('Queen reports stay separate when a remote Bee visits another home',()=>{
     assert.equal(B.composition.bySource.far,undefined);
     delete Game.creeps.courier;
     Game.time++;
-    census(require('ai.queen').observe);
+    census(require('queen').observe);
     assert.equal(global.bombus.census.queens.A.composition.totals.population,0);
 });
 

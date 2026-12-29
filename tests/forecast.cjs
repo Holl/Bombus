@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {forecast} = require('../counselor.forecast.js');
+const {forecast} = require('../queen.forecast.js');
 Object.assign(global, {STRUCTURE_TOWER:'tower', STRUCTURE_WALL:'constructedWall',
     STRUCTURE_RAMPART:'rampart', REPAIR_COST:0.01});
 

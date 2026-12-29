@@ -14,7 +14,7 @@ Object.assign(global, {RESOURCE_ENERGY:'energy', ENERGY_DECAY:1000, REPAIR_COST:
     ERR_INVALID_ARGS:-10, ERR_NOT_IN_RANGE:-9, _: {difference:(a,b)=>a.filter(x=>!b.includes(x))}});
 global.BODYPART_COST = {MOVE:50, WORK:100, CARRY:50};
 const main = require('main');
-const census = require('counselor.census');
+const census = require('tools.census');
 const helpers = require('tools.beeFunctions');
 let calls, objects, errors;
 const log = console.log;
@@ -388,7 +388,7 @@ test('Economist reconciles stock by resource without counting the spawn pool or 
 
 test('Economist follows Colony cargo across borders and excludes disputed, scouted and unseen rooms', () => {
     homeRoom('A'); const b = homeRoom('B');
-    const observe = require('ai.queen').observe;
+    const observe = require('queen').observe;
     const read = () => {
         census(observe);
         Game.time++;

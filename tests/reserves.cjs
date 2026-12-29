@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
-const {assess} = require('counselor.reserves');
+const {assess} = require('queen.reserves');
 Object.assign(global,{MOVE:'move',CARRY:'carry',WORK:'work',STRUCTURE_CONTAINER:'container',
     BODYPART_COST:{move:50,carry:50,work:100}});
 

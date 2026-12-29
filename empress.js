@@ -142,3 +142,18 @@ function sortRoomsByClosest(attackTarget, queenArray){
         return route1.length-route2.length;
     })
 }
+
+// Existing orders remain in Memory between strategic reviews. End successful
+// captures promptly so an old order does not keep requesting settlement Bees.
+function needsReview(queens) {
+    if (Memory.census.empireObject.ownedRooms.length >= Game.gcl.level) return false;
+    for (const name in queens) {
+        const queen = queens[name];
+        const order = queen.imperialOrder;
+        const target = queens[order.target];
+        if (order.type === 'capture' && target && target.energyMax >= 800) return true;
+    }
+    return false;
+}
+
+module.exports.needsReview = needsReview;

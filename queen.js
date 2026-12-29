@@ -6,18 +6,18 @@ var noUpgraders = 1;
 var noHealers = 4;
 var noTanks = 4;
 
-var creepCreator = require('counselor.beeSpawner');
+var creepCreator = require('queen.spawner');
 var db = require('tools.debug');
-const census = require('counselor.census');
-const scheduler = require('counselor.scheduler');
-const reserves = require('counselor.reserves');
-const economics = require('counselor.forecast');
-const flows = require('counselor.flows');
-const economist = require('counselor.economist');
-const workforce = require('counselor.workforce');
+const census = require('tools.census');
+const scheduler = require('tools.scheduler');
+const reserves = require('queen.reserves');
+const economics = require('queen.forecast');
+const flows = require('queen.flows');
+const economist = require('queen.economist');
+const workforce = require('queen.workforce');
 var common = require('tools.commonFunctions');
 
-var runarchitect = require('counselor.architect');
+var runarchitect = require('queen.architect');
 
 const roles = {
     starter: require('bee.starter'),
@@ -52,7 +52,7 @@ module.exports = function(queenName){
     // Level-up construction is a one-tick trigger and must never be throttled.
     scheduler.measure('architect', () => db.guard(queenName + '/architect', () => runarchitect(queenName)));
 };
-module.exports.defend = defenseFunction;
+module.exports.defend = require('queen.security').defend;
 
 module.exports.observe = function(name, index) {
     const snapshot = scheduler.measure('queenCensus', () => census.queenCensus(name, index));
@@ -452,22 +452,5 @@ function determineQueenPhase(queenName){
     }
     else{
         return "spring";
-    }
-}
-
-function defenseFunction(queenName){
-    if (true){
-        var hostiles = census.visibleHostiles(Game.rooms[queenName]);
-        if(hostiles.length > 0) {
-            var username = hostiles[0].owner.username;
-            if (username != 'staxwell'){
-                // Game.notify(`User ${username} spotted in room ${queenName}`);
-            }
-            if (username != 'staxwell' && username != 'Huggable_Shark'){
-                var towers = Game.rooms[queenName].find(
-                    FIND_MY_STRUCTURES, {filter: {structureType: STRUCTURE_TOWER}});
-                towers.forEach(tower => tower.attack(hostiles[0]));
-            }
-        }
     }
 }

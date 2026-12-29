@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {summarize} = require('../counselor.treasury.js');
+process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
+require('node:module').Module._initPaths();
+const {summarize} = require('empress.treasury');
 global.OK=0;
 function queen() {
     return {
