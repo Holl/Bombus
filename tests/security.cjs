@@ -102,3 +102,85 @@ test('recent sightings are bounded and expire even in peace',()=>{
     assert.deepEqual(step().recent,[]);
     assert.equal(logReads,1);
 });
+
+Object.assign(global,{
+    ATTACK:'attack', RANGED_ATTACK:'ranged_attack', MOVE:'move', TOUGH:'tough',
+    WORK:'work', HEAL:'heal', CARRY:'carry', CLAIM:'claim', CREEP_SPAWN_TIME:3,
+    ATTACK_POWER:30, RANGED_ATTACK_POWER:10, HEAL_POWER:12, RANGED_HEAL_POWER:4,
+    HARVEST_POWER:2, BUILD_POWER:5, REPAIR_POWER:100, UPGRADE_CONTROLLER_POWER:1,
+    DISMANTLE_POWER:50, CARRY_CAPACITY:50,
+    BODYPART_COST:{move:50,tough:10,attack:80,ranged_attack:150,work:100,heal:250,claim:600,carry:50},
+    BOOSTS:{tough:{GHO2:{damage:0.5}},attack:{UH:{attack:2}},move:{ZO:{fatigue:2}},
+        ranged_attack:{KO:{rangedAttack:2}},heal:{LO:{heal:2,rangedHeal:2}},work:{ZH:{dismantle:2}}}
+});
+function creep(id,owner,...parts) {
+    const body=parts.map(([type,boost,hits=100])=>({type,boost,hits}));
+    return {...unit(id,owner,body.reduce((n,p)=>n+p.hits,0)),hitsMax:100*body.length,body,fatigue:3};
+}
+test('partial TOUGH, disabled weapons and boosts apply only to surviving parts',()=>{
+    const c=creep('armed','red',[TOUGH,'GHO2',40],[TOUGH],[ATTACK,'UH',0],
+        [RANGED_ATTACK,'KO'],[HEAL,'LO'],[MOVE,'ZO'],[WORK,'ZH'],[CLAIM]);
+    const power=step([c]).contacts[0].capabilities;
+    assert.equal(power.effectiveHits,c.hits+40);
+    assert.equal(power.activeParts.tough,2);
+    assert.equal(power.attack,0);
+    assert.equal(power.disabled,1);
+    assert.equal(power.rangedAttack,20);
+    assert.equal(power.heal,24);
+    assert.equal(power.rangedHeal,8);
+    assert.equal(power.dismantle,100);
+    assert.equal(power.claim,1);
+    assert.equal(power.fatigueRecovery,4);
+    assert.equal(power.fatigue,3);
+    c.body[2].hits=1;
+    c.hits++;
+    assert.equal(step([c]).contacts[0].capabilities.attack,60);
+    assert.equal(power.attack,0);
+});
+test('same-hit boost changes and fatigue refresh while stable body measurements are reused',()=>{
+    const c=creep('changing','red',[MOVE],[ATTACK]);
+    const first=step([c]).contacts[0].capabilities;
+    c.fatigue=0;
+    const next=step([c]).contacts[0].capabilities;
+    assert.equal(next.activeParts,first.activeParts);
+    assert.equal(next.fatigue,0);
+    c.body[1].boost='UH';
+    assert.equal(step([c]).contacts[0].capabilities.attack,60);
+    c.spawning=true;
+    assert.equal(step([c]).byOwner.red.attack,0);
+});
+test('owner totals separate forces, exclude stale contacts and mark missing bodies',()=>{
+    const a=creep('a','red',[ATTACK]), b=creep('b','red',[HEAL]), c=creep('c','blue',[ATTACK],[ATTACK]);
+    const r=step([a,b,c,unit('unknown','red')]);
+    assert.equal(r.byOwner.red.attack,30);
+    assert.equal(r.byOwner.red.heal,12);
+    assert.equal(r.byOwner.red.unassessed,1);
+    assert.equal(r.byOwner.blue.attack,60);
+    assert.equal(r.contacts[3].capabilities,null);
+    const later=step([b]);
+    assert.equal(later.byOwner.red.attack,0);
+    assert.equal(later.byOwner.blue,undefined);
+    assert.equal(later.recent.find(x=>x.id==='a').capabilities.attack,30);
+});
+test('Power Creeps and deploying cores retain their own fields outside body totals',()=>{
+    live.power=[{...unit('p','red'),level:5,powers:{3:{level:2,cooldown:8}}}];
+    snapshot.realm.home.invaderCores=['core'];
+    Game.getObjectById=id=>({...unit(id,'Invader'),level:2,ticksToDeploy:123});
+    const r=step();
+    assert.equal(r.byOwner.red.powerCreeps,1);
+    assert.equal(r.byOwner.red.creeps,0);
+    assert.equal(r.byOwner.Invader.cores,1);
+    assert.equal(r.contacts[1].capabilities.ticksToDeploy,123);
+    live.power[0].powers[3].cooldown=7;
+    assert.equal(r.contacts[0].capabilities.powers[3].cooldown,8);
+});
+test('remote totals use local vision and become unknown on loss of sight',()=>{
+    snapshot.realm.remotes.R={observation:{...snapshot.realm.home,name:'R'},lastSeen:10};
+    Game.rooms.R={...live,units:[creep('npc','Invader',[ATTACK])]};
+    const seen=security.assess(snapshot,Game.time);
+    assert.equal(seen.remotes.R.byOwner.Invader.attack,30);
+    assert.equal(seen.hive.byOwner.Invader,undefined);
+    snapshot.realm.remotes.R.observation.visible=false;
+    Game.time++;
+    assert.equal(security.assess(snapshot,Game.time).remotes.R.byOwner,null);
+});

@@ -1,3 +1,4 @@
+const body = require('tools.body');
 const events = require('tools.events');
 const exempt = username => username === 'staxwell' || username === 'Huggable_Shark';
 const census = require('tools.census');
@@ -18,12 +19,59 @@ const RETENTION = 150;
 const MAX_ABSENT = 50;
 let lastTick, previous, current = new Map();
 
+// Observed potential only. Different actions may compete for the same tick.
+function capabilities(unit, kind) {
+    if (kind === 'invaderCore') {
+        return {level:unit.level, ticksToDeploy:unit.ticksToDeploy, spawning:!!unit.spawning};
+    }
+    if (kind === 'powerCreep') {
+        const powers = unit.powers ? {} : null;
+        for (const id in unit.powers) {
+            const {level, cooldown} = unit.powers[id];
+            powers[id] = {level, cooldown};
+        }
+        return {level:unit.level, powers};
+    }
+    if (!Array.isArray(unit.body) || !unit.body.length) return null;
+    const profile = body.assess(unit);
+    const {activeParts, disabled, boosted, effectiveHits, spawning} = profile;
+    const {attack, rangedAttack, heal, rangedHeal, dismantle, claim, fatigueRecovery} = profile.capabilities;
+    return {activeParts, disabled, boosted, effectiveHits, spawning, fatigue:unit.fatigue,
+        attack, rangedAttack, heal, rangedHeal, dismantle, claim, fatigueRecovery};
+}
+
+// Different owners may have entirely different objectives. Keep each force separate.
+function byOwner(units) {
+    const groups = Object.create(null);
+    for (const unit of units) {
+        if (!unit.owner) continue;
+        const group = groups[unit.owner] || (groups[unit.owner] = {
+            creeps:0, unassessed:0, powerCreeps:0, cores:0,
+            attack:0, rangedAttack:0, heal:0, rangedHeal:0, dismantle:0, claim:0,
+            effectiveHits:0
+        });
+        if (unit.kind === 'powerCreep') { group.powerCreeps++; continue; }
+        if (unit.kind === 'invaderCore') { group.cores++; continue; }
+        group.creeps++;
+        const power = unit.capabilities;
+        if (!power) { group.unassessed++; continue; }
+        group.attack += power.attack;
+        group.rangedAttack += power.rangedAttack;
+        group.heal += power.heal;
+        group.rangedHeal += power.rangedHeal;
+        group.dismantle += power.dismantle;
+        group.claim += power.claim;
+        group.effectiveHits += power.effectiveHits;
+    }
+    return groups;
+}
+
 function identify(unit, kind) {
     const owner = unit.owner && unit.owner.username || null;
     const {x,y} = unit.pos || unit;
     const npc = owner === 'Invader' || owner === 'Source Keeper' || kind === 'invaderCore';
     return {id:unit.id, kind, owner, name:unit.name || null, x, y,
-        hits:unit.hits, hitsMax:unit.hitsMax,
+        hits:unit.hits, hitsMax:unit.hitsMax, capabilities:capabilities(unit,kind),
         affiliation:npc ? 'npc' : exempt(owner) ? 'towerExempt' : owner ? 'foreign' : 'unknown',
         border:x === 0 || x === 49 || y === 0 || y === 49};
 }
@@ -138,7 +186,7 @@ function observe(room, prior, tick, lastSeen) {
     }
     const report = {status:!visible ? 'unknown' : present.size ? 'present' : 'clear',
         lastSeen:visible ? tick : lastSeen, contacts:units.map(c => records.get(c.id)),
-        recent, previousTick:action, signals};
+        byOwner:visible ? byOwner(units) : null, recent, previousTick:action, signals};
     return {visible, present, towers, records, report};
 }
 

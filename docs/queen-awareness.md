@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -47,13 +47,24 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
 | Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
-| Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
+| Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
 | Bee | Role behavior for individual Bees, including members of imperial swarms | `bee.worker.js`, `bee.harvester.js`, `bee.swarm.js` and the other `bee.*` modules |
 
+### Queen-directed assessments and shared knowledge
+
+Counselors share knowledge. Only the Queen commissions work for her Realm. The same principle applies to the Empress and her imperial Counselors.
+
+- The Queen schedules routine assessments. Each Counselor reads relevant observations and completed reports from that Queen’s snapshot, checks freshness and publishes its own findings. Shared tools perform measurements without making policy.
+- A Counselor may identify a problem, describe a possible tactic or compare the effects of several options. A staffing recommendation is an estimate of what would close a deficit. It grants no authority to spawn, spend, task another Counselor or select a project.
+- The Queen decides when a finding merits a follow-up. She selects the question, passes the relevant inputs to the specialist and weighs the answer against competing needs. On-demand inquiries belong to future governance. There is no message bus or automatic chain of requests.
+- The Queen sets priorities, accepts risk, assigns resources, issues orders and reviews outcomes. She can delegate routine execution under standing policies. The Architect owns physical defenses. Security interprets encounters and reports defensive effectiveness.
+
+For example, Security reports repeated border returns after verified tower fire. The Queen may ask the Economist how long the observed expenditure is sustainable. The Economist answers the spending question. The Queen weighs that estimate against the danger of withholding fire and chooses a policy.
+
 ### How one tick fits together
 
-1. `main.js` is the Screeps entry point. It coordinates the tick. The Queen's security module handles immediate tower defense before Census.
+1. `main.js` is the Screeps entry point. It coordinates the tick. The Queen's security module handles immediate tower defense before Census. Each Queen then obtains a current Security report even when the scheduler defers optional analysis.
 2. The shared Census builds an imperial index and one snapshot per Queen. Visible room observations can be shared. Each Queen keeps her own assignments and mutable action queues.
 3. The Scheduler checks whether the Empress needs a strategic review. Each Queen runs her local actions. The imperial Captain dispatches individual swarm Bees.
 4. When CPU permits, shared activity monitoring and Queen assessments run. The treasury reads commitments, asks `queen.contribution.js` to assess each donor, and aggregates the replies. Its work remains advisory.
@@ -72,7 +83,7 @@ Logistics is a shared tool. The Queen uses `tools.logistics.js` to map supply ro
 | Shared Census tool | Record visible facts, assignments, ownership, observation times and missing information. Distinguish owned rooms without spawns from active Queens. |
 | Queen | Govern one home room and its assigned mining operations. Assess production, staffing, maintenance, development, local danger and reserves. Choose her season, report local needs and offer affordable surplus. |
 | Empress | Assess neighbors, diplomacy and future threats. Coordinate assistance, expansion and strategy. Allocate resources Queens have committed. |
-| Counselors | Calculate forecasts and recommend actions. Explain expected benefit, cost, urgency and uncertainty to the decision maker. |
+| Counselors | Report evidence, options, costs, urgency, uncertainty and forecast consequences. Only the governing authority chooses a response. |
 
 A Queen can evacuate a remote immediately and report the encounter. The Empress decides whether it signals a wider threat. An imperial warning can change the Queen's risk estimate. The Queen retains authority over her season and local response.
 
@@ -832,4 +843,24 @@ global.bombus.census.queens.E24S3.security.hive
 - `possibleTowerDrain` appears on the second and subsequent observed border returns after separate visits with confirmed tower fire. Each visit must end at a border followed by visible absence. `healthierReturns` compares hits at disappearance and return. Security cannot see how a unit recovered outside vision.
 - `otherAttackerDuringFire` indicates that another contact attacked during the tick an owned tower fired at the named contact. It establishes timing alone. Neither signal assumes coordination, allegiance or intent. Signals are emitted on the relevant tick. Neither changes targeting or season.
 
-This measured, every-tick assessment reuses the defense scan, Census structure indexes and shared event logs. It adds a Power Creep lookup per visible Realm room. Detailed body analysis, threat severity and tactical responses remain future work.
+This measured, every-tick assessment reuses the defense scan, Census structure indexes and shared event logs. It adds a Power Creep lookup per visible Realm room. Threat severity and tactical responses remain future work.
+
+## 1B.6b — Hostile capabilities
+
+Security reads the same cached, immutable body measurements as Workforce through `tools.body.js`. Neither Counselor needs to run the other. Security attaches capabilities to visible contacts during the existing pass. An empty room requires no body assessment.
+
+```js
+global.bombus.census.queens.E24S3.security.hive.contacts
+global.bombus.census.queens.E24S3.security.hive.byOwner
+```
+
+Each visible remote has the same fields under `security.remotes[roomName]`. The following rules apply to both the Hive and remotes.
+
+- `contacts[i].capabilities` records active body parts, disabled and boosted counts, spawning state, current fatigue, fatigue recovery, melee and single-target ranged damage, adjacent and ranged healing, dismantling and active CLAIM power. CLAIM counts parts. Fatigue recovery measures movement potential. Actual pursuit depends on load, terrain and distance.
+- Combat output is potential per tick under suitable conditions. Destroyed parts contribute zero until restored. A partially damaged active part retains its output. Boosted counts include disabled parts. Spawning Creeps supply no action power.
+- `effectiveHits` estimates incoming damage required to exhaust current hits without healing. Each boosted TOUGH part contributes its remaining hits divided by its damage multiplier. This ignores rounding, incoming heals and the order in which abilities will be lost.
+- `byOwner[username]` sums known regular Creep potential in this room. Check `unassessed` for missing bodies. Melee, ranged, healing and dismantling fields are independent estimates. Range, competing actions, coordination and target defenses can limit actual results. The report assigns no allegiance or threat score.
+- Power Creeps expose level and observed powers with levels and cooldowns. Invader Cores expose level, deployment timer when available and spawning state. Both have separate counts outside regular body totals.
+- `recent` retains last-seen capabilities only. Lost vision yields `byOwner: null`. An observed empty room yields an empty owner map. Unknown owners appear individually outside owner totals.
+
+The existing legacy hostile power calculation and tower policy are unchanged. Security supplies evidence for later defensive analysis. The Queen decides how to act.

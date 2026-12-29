@@ -48,3 +48,12 @@ test('the Captain dispatches a swarm Bee once and queues its replacement', () =>
     assert.deepEqual(moves,[RIGHT]);
     assert.deepEqual(swarm.swarmBees,['tank']);
 });
+
+test('Security and Workforce use the same body tool without Security commissioning other Counselors',()=>{
+    const dependencies = name => require.cache[require.resolve(name)].children.map(m=>path.basename(m.filename));
+    require('queen.security');
+    require('queen.workforce');
+    assert.ok(dependencies('queen.workforce').includes('tools.body.js'));
+    assert.ok(dependencies('queen.security').includes('tools.body.js'));
+    assert.ok(dependencies('queen.security').every(file=>file.startsWith('tools.')));
+});
