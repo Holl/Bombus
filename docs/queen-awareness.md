@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Phase 1B.6e interprets observed tactics. Phase 1B.6f.1 measures defensive endurance and readiness. Phase 1B.6f.2 projects damage and healing. Phase 1B.6f.3 compares asset survival and breach timelines. Phase 1B.6f.4 measures observed tower spending and persistent damage. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Phase 1B.6e interprets observed tactics. Phase 1B.6f.1 measures defensive endurance and readiness. Phase 1B.6f.2 projects damage and healing. Phase 1B.6f.3 compares asset survival and breach timelines. Phase 1B.6f.4 measures observed tower spending and persistent damage. Phase 1B.6f.5 adds Queen-commissioned comparisons. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.tactics.js`, `queen.defense.js`, `queen.readiness.js`, `queen.sustain.js`, `queen.survival.js`, `queen.exposure.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.tactics.js`, `queen.defense.js`, `queen.readiness.js`, `queen.sustain.js`, `queen.survival.js`, `queen.scenarios.js`, `queen.exposure.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.combat.js`, `tools.engagement.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -970,11 +970,46 @@ Each room keeps independent measurements. The same fields are available under `s
 - On a return following tower fire, `lastReturn.retainedLoss` compares pre-fire hits on the preceding visit with hits on re-entry. `visitEnergy` inside that return records what that visit cost. `changeSinceLastSeen` compares only the last sighting with the return. A fully recovered contact can still have been deterred. Security assigns no judgment of waste.
 - Absent contacts move to `recent` with unknown current damage. Only a destruction event establishes destruction. It does not establish a tower kill. A lost observation or unreadable contact log resets the cost baseline. History is heap-only, with the existing contact retention limits. Room totals expire after 150 quiet ticks and can include contacts no longer in the bounded recent list.
 
+## 1B.6f.5 — Queen-commissioned hypothetical assessments
+
+The Queen chooses one question and calls `require('queen').assessScenario(queenName, request)`. Security compares two independent uses of the same resources and returns an immediate report. The call never issues an intent, assigns defenders, deducts energy, or writes to Memory. No questions are automatically commissioned. Future governance will choose when to ask and how to respond.
+
+### Protect a Bee or structure
+
+This console example compares the current towers with a tower outage under a hypothetical 500 damage per tick at the first Spawn. Both alternatives assume no safe mode. It works in peace.
+
+```js
+require('queen').assessScenario('E24S3', {
+    kind:'protect',
+    structure:Game.rooms.E24S3.find(FIND_MY_SPAWNS)[0].id,
+    damage:500, towers:[], horizon:25, assumeNoSafeMode:true
+})
+```
+
+Specify one built `structure` ID from the Architect inventory or one local `bee` name. Supply positive raw `damage` per tick. Optional `barrierDamage` applies to a covering rampart before the underlying asset takes damage. The baseline dedicates all ready towers to support. The alternative uses the selected towers and optional additional `extraRepair` or `extraHeal` per tick starting at offset `arrivalIn`. Repair applies only to structures and covering ramparts. Healing applies only to Bees. Both scenarios include a Bee’s own healing and use the conservative ammunition and repair assumptions of 1B.6f.3. Read `breachIn`, `lostIn`, `remaining` and `shieldRemaining`. Null times mean no projected event inside the window.
+
+### Focus fire on an observed contact
+
+```js
+require('queen').assessScenario('E24S3', {
+    kind:'focus', target:'visible-creep-id',
+    holdFire:3, extraDamage:120, arrivalIn:5, horizon:25
+})
+```
+
+The baseline fires every ready tower immediately. The alternative withholds selected tower fire for `holdFire` ticks, preserving ammunition while effects expire. Local Bees remain active. Extra raw damage starts at the specified offset. Each side reports `noHealing` and `supported` outcomes with projected tower energy through elimination or the horizon. A blocked or unavailable target returns a status. To compare different contacts, commission separate questions.
+
+### Limits and assumptions
+
+- Omit `room` for the Hive or select a currently observed, assigned remote. Omit `towers` to use all ready local towers, supply distinct ready IDs for a subset, or use an empty array to withhold them all in the alternative.
+- Both sides use the observed safe mode timer unless `assumeNoSafeMode:true` is explicitly supplied. This changes only the hypothetical input. Positions, other bodies and initial stocks stay fixed. Reinforcement capabilities are supplied assumptions. The Queen handles staffing, travel and affordability separately.
+- `horizon` defaults to 25 ticks and accepts 1–100. Offsets start at zero. `arrivalIn` defaults to zero and must precede the end. Capability inputs are nonnegative whole numbers up to 1,000,000.
+- Check `status` before reading results. Only `projected` contains a comparison. The Queen admits at most four requests per tick including invalid questions. CPU exhaustion or critical bucket conditions return `deferred` without queueing work. Missing or stale reports, unavailable rooms and invalid inputs produce explicit statuses.
+
 ## Remaining governance roadmap
 
 | Phase | Authority | Question |
 | --- | --- | --- |
-| 1B.6f.5 — Commissioned scenarios | Security | What outcomes follow from the alternatives the Queen asks about? |
 | 1B.7 — Realm health and threat severity | Queen | How consequential is the projected loss across my Realm? |
 | 1B.8 — Seasonal assessment | Queen | Which season best describes my circumstances? |
 | 1C — Governance and response | Queen | Which further assessments, priorities, policies and orders are justified? |

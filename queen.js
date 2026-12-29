@@ -67,6 +67,24 @@ const survival = require('queen.survival');
 const exposure = require('queen.exposure');
 module.exports.defend = security.defend;
 
+// The Queen commissions one read-only comparison. No standing requests.
+const scenarios = require('queen.scenarios');
+const inquiries = new WeakMap();
+module.exports.assessScenario = function(name, request) {
+    const state = global.bombus;
+    const census = state && state.census;
+    const q = census && Object.prototype.hasOwnProperty.call(census.queens,name) && census.queens[name];
+    if (!q || census.tick !== Game.time) return {status:'noCurrentQueen'};
+    const budget = state.scheduler;
+    const count = inquiries.get(q) || 0;
+    if (count >= 4 || !budget || budget.tick !== Game.time || budget.mode === 'critical' ||
+        (Number.isFinite(budget.budget) && Game.cpu.getUsed() >= budget.budget)) {
+        return {status:'deferred'};
+    }
+    inquiries.set(q,count+1);
+    return scheduler.measure('scenarios', () => scenarios.assess(q, request, Game.time));
+};
+
 module.exports.observe = function(name, index) {
     const snapshot = scheduler.measure('queenCensus', () => census.queenCensus(name, index));
     scheduler.measure('security', () => db.guard(name + '/security', () => {

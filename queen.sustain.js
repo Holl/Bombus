@@ -24,7 +24,8 @@ function supportFor(target, contacts) {
     return {adjacent,ranged,helpers};
 }
 
-function forecast(target, presence, defense, inventory, battery) {
+function forecast(target, presence, defense, inventory, battery, scenario) {
+    const {horizon=HORIZON,holdFire=0,extraDamage=0,arrivalIn=0} = scenario || {};
     const power = target.capabilities;
     if (target.kind !== 'creep' || !power || power.spawning || !power.layers ||
         !(target.hits > 0 && target.hits <= target.hitsMax)) return {status:'unassessed'};
@@ -37,17 +38,28 @@ function forecast(target, presence, defense, inventory, battery) {
         !Number.isInteger(target.x) || !Number.isInteger(target.y)) return {status:'incomplete'};
     const support = supportFor(target,presence.contacts);
     const safe = defense.safeMode ? defense.safeMode.remaining : 0;
-    const cuts = new Set([0,HORIZON]);
-    if (safe > 0 && safe < HORIZON) cuts.add(safe);
-    for (const stage of battery.stages) if (stage.end < HORIZON) cuts.add(stage.end);
-    const times = Array.from(cuts).sort((a,b)=>a-b);
+    const cuts = new Set([0,horizon,holdFire,arrivalIn]);
+    // Holding tower fire preserves ammunition but does not pause power effects.
+    if (holdFire) {
+        for (const id in defense.towers.byId) {
+            const t = defense.towers.byId[id];
+            if (!t.ready) continue;
+            cuts.add(holdFire+t.actions);
+            for (const e of inventory.byId[id].record.effects || []) {
+                if (e.ticksRemaining > 0) cuts.add(e.ticksRemaining);
+            }
+        }
+    }
+    if (safe > 0 && safe < horizon) cuts.add(safe);
+    for (const stage of battery.stages) if (stage.end < horizon) cuts.add(stage.end);
+    const times = Array.from(cuts).filter(t=>t<=horizon).sort((a,b)=>a-b);
     const stages = [];
     for (let i=1;i<times.length;i++) {
         const start = times[i-1];
-        let raw = local.melee + local.ranged;
+        let raw = local.melee + local.ranged + (start >= arrivalIn ? extraDamage : 0);
         for (const id in defense.towers.byId) {
             const t = defense.towers.byId[id];
-            if (!t.ready || t.actions <= start) continue;
+            if (!t.ready || start < holdFire || t.actions <= start-holdFire) continue;
             const factor = multiplier(inventory.byId[id].record,start);
             raw += output(TOWER_POWER_ATTACK,range(t,target),factor);
         }
@@ -57,7 +69,7 @@ function forecast(target, presence, defense, inventory, battery) {
     const supported = project(target,stages,support.adjacent+support.ranged,true);
     const incompleteSupport = !target.owner || presence.contacts.some(c=>c.owner === target.owner &&
         c.kind === 'creep' && (!c.capabilities || !Number.isFinite(range(target,c))));
-    return {status:'projected',incompleteSupport,support,healingBlockedTicks:Math.min(safe,HORIZON),
+    return {status:'projected',incompleteSupport,support,healingBlockedTicks:Math.min(safe,horizon),
         noHealing,supported};
 }
 
@@ -89,4 +101,4 @@ function assess({security,realm}) {
     return report;
 }
 
-module.exports = {assess,hasContacts};
+module.exports = {assess,hasContacts,forecast};

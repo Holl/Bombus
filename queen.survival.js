@@ -40,8 +40,11 @@ function simulate(job, supported) {
     for (let offset=start; offset<local.horizon; offset++) {
         const covered = cover > 0;
         const bee = !covered && job.bee;
-        const assistance = supported ? towerSupport(local,asset,offset,bee) : 0;
+        let assistance = supported ? towerSupport(local,asset,offset,bee) : 0;
         if (assistance === null) return null;
+        if (supported && job.scenario && offset >= job.scenario.arrivalIn) {
+            assistance += bee ? job.scenario.extraHeal : job.scenario.extraRepair;
+        }
         const prior = covered ? cover : hits;
         const incoming = covered ? pressureOnShield : group.damage;
         let after;
@@ -153,4 +156,4 @@ function assess({security,realm,colony}) {
     return report;
 }
 
-module.exports = {assess};
+module.exports = {assess,simulate};
