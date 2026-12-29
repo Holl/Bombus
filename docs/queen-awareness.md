@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.defense.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -864,3 +864,19 @@ Each visible remote has the same fields under `security.remotes[roomName]`. The 
 - `recent` retains last-seen capabilities only. Lost vision yields `byOwner: null`. An observed empty room yields an empty owner map. Unknown owners appear individually outside owner totals.
 
 The existing legacy hostile power calculation and tower policy are unchanged. Security supplies evidence for later defensive analysis. The Queen decides how to act.
+
+## 1B.6c — Defensive capabilities
+
+The Queen schedules this Security assessment after Workforce composition and the Architect’s inventory are available. CPU pressure can defer it. Immediate tower response and contact observation remain independent.
+
+```js
+global.bombus.census.queens.E24S3.security.defense.hive
+```
+
+- `towers` reports active, funded towers, total whole actions and energy per volley. With no refills and one action per ready tower each tick, `fullVolleyTicks` ends when the first ready tower runs dry and `lastTowerTicks` when the last runs dry. Check `complete` before relying on totals. Peak attack, healing and repair are independent upper bounds at optimal range with current power effects.
+- `contacts[id]` estimates raw tower, melee and ranged output at that tile. Tower power uses Chebyshev range, falloff and current operate/disrupt effects. Each contact is an independent scenario. Target legality, armor, intervening ramparts, enemy healing and intent are outside this estimate.
+- `bees` reports local potential from this Queen’s spawned Colony members, including healing and repair. Check `unassessed` for missing profiles. Repairs require energy and proximity. `wounded[name]` compares missing hits with gross tower healing at the Bee’s position.
+- `barriers` describes built walls and ramparts and their lowest observed hits. It does not assess perimeter integrity. `safeMode` records remaining time, charges, cooldown and upgrade blocking. Charges alone do not guarantee activation.
+- `remotes[name].capabilities` uses only that room’s inventory and local Bees. Missing inventory yields null with observation status preserved. No cross-room tower support is assumed.
+
+The Queen retains control of responses and investment. This report neither assigns targets nor changes spending, safe mode or repair policy.

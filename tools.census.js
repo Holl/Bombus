@@ -125,6 +125,8 @@ function roomCensus(name, index) {
         if (s.structureType === 'invaderCore') invaderCores.push(s.id);
         return {
             id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, hits: s.hits, hitsMax: s.hitsMax,
+            active: s.my && s.structureType === STRUCTURE_TOWER && s.isActive ? s.isActive() : undefined,
+            effects: s.my && s.structureType === STRUCTURE_TOWER ? s.effects : undefined,
             ticksToDecay: s.ticksToDecay,
             energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store),
             free: (s.structureType === STRUCTURE_CONTAINER || s === room.storage) && s.store && s.store.getFreeCapacity
@@ -154,6 +156,10 @@ function roomCensus(name, index) {
         energyNow: room.energyAvailable, energyMax: room.energyCapacityAvailable,
         storage: room.storage ? room.storage.id : false,
         storedEnergy: room.storage ? room.storage.store.energy : 0,
+        safeMode: controller && controller.my ? {
+            remaining: controller.safeMode || 0, charges: controller.safeModeAvailable,
+            cooldown: controller.safeModeCooldown || 0, upgradeBlocked: controller.upgradeBlocked || 0
+        } : null,
         invaderCores, towerIds,
         hostiles: hostiles.map(c => c.id),
         hostilePower: hostiles.reduce((sum, c) => sum + hostilePower(c), 0)

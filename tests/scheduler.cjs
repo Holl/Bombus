@@ -161,6 +161,8 @@ test('critical bucket and budget exhaustion preserve defense, spawn and Bee exec
     assert.equal(r.mode,'critical');
     assert.equal(global.bombus.census.queens.A.security.hive.status,'clear');
     assert.equal(r.systems.security.calls,1);
+    assert.equal(r.tasks['A/defensiveCapabilities'].status,'dependency');
+    assert.equal(global.bombus.census.queens.A.security.defense,undefined);
     assert.equal(r.tasks["A/economist"].status,"budget");
     assert.equal(r.tasks.activity.status,'paused');
     assert.equal(r.tasks.treasury.status,'budget');
@@ -201,6 +203,7 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     assert.equal(global.bombus.census.queens.A.logistics.tick,100);
     assert.equal(global.bombus.scheduler.systems.logistics.calls,1);
     assert.equal(global.bombus.scheduler.systems.infrastructure.calls,1);
+    assert.equal(global.bombus.census.queens.A.security.defense.tick,100);
     assert.equal(global.bombus.scheduler.systems.maintenance.calls,1);
     assert.equal(global.bombus.scheduler.systems.construction.calls,1);
     assert.equal(global.bombus.scheduler.systems.availability.calls,1);
