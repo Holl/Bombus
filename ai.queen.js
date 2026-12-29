@@ -9,6 +9,7 @@ var noTanks = 4;
 var creepCreator = require('counselor.beeSpawner');
 var db = require('tools.debug');
 const census = require('counselor.census');
+const scheduler = require('counselor.scheduler');
 const workforce = require('counselor.workforce');
 var common = require('tools.commonFunctions');
 
@@ -36,27 +37,30 @@ module.exports = function(queenName){
     db.vLog("Level "+queenObj['level']+".")
     db.vLog("Hostile power is currently " + queenObj['hostilePower'] +".");
     db.vLog("Currently "+queenObj["energyNow"]+" out of a possible "+queenObj["energyMax"]+ " energy.")
-    db.guard(queenName + '/spawn', () => planSpawns(queenName, queenObj));
-    for (const role in roles) {
-        if (!queenObj.bees[role]) continue;
-        db.guard(queenName + '/' + role, () => roles[role](queenName, queenObj));
-    }
-    db.guard(queenName + '/architect', () => runarchitect(queenName));
+    scheduler.measure('spawning', () =>
+        db.guard(queenName + '/spawn', () => planSpawns(queenName, queenObj)));
+    scheduler.measure('bees', () => {
+        for (const role in roles) {
+            if (!queenObj.bees[role]) continue;
+            db.guard(queenName + '/' + role, () => roles[role](queenName, queenObj));
+        }
+    });
+    // Level-up construction is a one-tick trigger and must never be throttled.
+    scheduler.measure('architect', () => db.guard(queenName + '/architect', () => runarchitect(queenName)));
 };
 module.exports.defend = defenseFunction;
 
-// All Queens share the same inventory method, before orders and actions.
 module.exports.observe = function(name, index) {
-    const snapshot = census.queenCensus(name, index);
-    // An advisory failure must not disable the Queen's action pass.
-    db.guard(name + '/workforce', () => {
-        snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
-    });
-    if (snapshot.composition) {
-        db.guard(name + '/lifecycle', () => {
+    const snapshot = scheduler.measure('queenCensus', () => census.queenCensus(name, index));
+    scheduler.afterCore(() => {
+        if (index.queens[name] !== snapshot) return;
+        const ready = scheduler.run('workforce', name, () => db.guard(name + '/workforce', () => {
+            snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
+        }));
+        scheduler.run('lifecycle', name, () => db.guard(name + '/lifecycle', () => {
             snapshot.lifecycle = workforce.forecastLifecycle(snapshot);
-        });
-    }
+        }), {ready});
+    });
     return snapshot;
 };
 

@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -274,3 +274,38 @@ For example, 40 ticks of `noPickupEnergy` in 200 Worker samples means that 20% o
 The monitor reads [previous-tick room events](https://docs.screeps.com/api/#Room.getEventLog) only where needed and indexes them once per room. A matching action produces `event`. Movement yields `positionChanged` or `stationary`. Increased cargo after pickup is indirect evidence (`cargoIncreased`) and excluded from confirmed counts. Explicit waits, scouting, spawning and idle have `observed` status. Unsupported actions, missing room visibility and unmatched commands remain `unconfirmed`. The monitor does not estimate energy income from these counts.
 
 When adding a Bee command, use `activity.act(bee, 'methodName', ...args)` and register the method in `tools.activity.js`. The helper forwards the original arguments once and returns the game's result. Use `activity.wait(bee, reason)` for a known obstacle when no command is issued.
+
+## 1B.2e — CPU profiling and Scheduler
+
+Defense and Census run first. With a valid Census, each Queen continues spawning, running Bees and checking the Architect every tick. The Captain also runs every tick. The Architect must see controller level changes when they happen.
+
+The Scheduler chooses a starting mode from the [CPU bucket](https://docs.screeps.com/api/#Game.cpu). These initial tuning values live in `counselor.scheduler.js`. Job columns give minimum ticks between successful runs. The last column gives the total tick spending threshold for starting optional work as a percentage of the regular CPU allowance.
+
+| Mode | Minimum bucket | Empress | Workforce | Lifecycle | Activity | Threshold |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Abundant | 9,000 | 1 | 1 | 1 | 1 | 150% |
+| Healthy | 7,000 | 10 | 1 | 5 | 1 | 100% |
+| Conserving | 4,000 | 50 | 1 | 25 | 1 | 90% |
+| Restricted | 1,000 | 100 | 10 | 50 | 1 | 80% |
+| Critical | 0 | paused | 25 | 100 | paused | 70% |
+
+CPU use and bucket changes use moving averages with 10% weight on the newest sample. If average use exceeds 105% of the allowance or average bucket loss exceeds 5% of the allowance per tick, the Scheduler moves one mode lower for this tick. The threshold also stays within 90% of the current tick limit.
+
+Before starting optional work, the Scheduler checks CPU spent and the job's estimated cost. A first run has no cost history. A running job can exceed its estimate. Imperial strategy runs before Queen actions and reserves at least half the regular allowance or the measured average cost of the remaining core systems, whichever is larger. Standing orders persist. An actionable capture reaching 800 energy capacity can trigger an early review, still subject to budget.
+
+Activity and workforce analysis follow core actions. Queens rotate through the first position. Lifecycle requires a successful workforce assessment on the same tick. A deferred report is absent from that tick's snapshot. A gap in activity sampling restarts the observation window. Failed jobs remain eligible for retry.
+
+### Inspecting a tick
+
+Run these expressions individually in the Screeps console. Substitute your Queen's room name for W10N10.
+
+```js
+JSON.stringify(Memory.bombusStats)
+JSON.stringify(global.bombus.scheduler.systems)
+JSON.stringify(global.bombus.scheduler.tasks)
+JSON.stringify(global.bombus.scheduler.tasks["W10N10/lifecycle"])
+```
+
+The persistent summary includes `averageCpu`, `bucketTrend` and `ticksUntilEmpty`. The last value projects the current drain rate and is null when there is no measured decline. Detailed history resets on a runtime restart or tick gap.
+
+System CPU excludes nested measurements so Bee costs are counted once. Each system reports calls, total CPU this tick and an average across ticks it ran. Task age counts ticks since success and is null until the first success. Status distinguishes `ran`, `notDue`, `paused`, `budget`, `dependency` and `failed`.
