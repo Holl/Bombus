@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -553,6 +553,26 @@ Ground harvesting and some decay are expected before a container is completed. A
 
 ### From source to consumer
 
-Workers and remote Workers carry energy toward home refill targets. Collectors prefer storage when it has space. Drones distribute from storage. `carriers` separates the usual destination from the Bee's remembered target at Census time. `sinks` lists refill structures, storage, construction sites, the controller and relevant Bee groups. These are possible paths. Actual trip timing and throughput are later work.
+Workers and remote Workers carry energy toward home refill targets. Collectors prefer storage when it has space. Drones distribute from storage. `carriers` separates the usual destination from the Bee's remembered target at Census time. `sinks` lists refill structures, storage, construction sites, the controller and relevant Bee groups. These are possible paths. See the performance report below for observed trips.
 
 Only the home and administered, visible, uncontested, unowned remote rooms supply source measurements. `rooms` records unavailable routes as unseen, owned or disputed. `unresolved` preserves unmatched Bee assignments. Scouted rooms alone never establish a supply route. Container comparisons use runtime memory only.
+
+## 1B.4b — Route performance
+
+The Queen runs `tools.routes.js` after Activity, Workforce and supply mapping. Inspect the last 100 observed ticks of each route in the Screeps console.
+
+```js
+const p = global.bombus.census.queens.E24S3.logistics.performance
+Object.keys(p.routes).map(id => [id, p.routes[id][100]])
+```
+
+Each source ID groups its Workers, remote Workers or Collectors. The storage ID groups Drones. A delivery to storage and a later refill by a Drone are separate legs of the same supply chain. Adding them together would double count energy.
+
+- Windows `100` and `1500` end at `p.tick - 1`. Check `ticks` for actual coverage and `carrierTicks` for the total observations across Bees. Routes appear after two consecutive observations. A missing report or route means insufficient observations.
+- `withdrawn` uses matching energy transfer events. `groundEstimate` uses the cargo increase following pickup from a mapped pile. Simultaneous incoming energy can affect that estimate. `loadFactor` divides energy collected from empty by the corresponding known carrying capacity.
+- `storage` and `refill` count event-confirmed deliveries traced to a pickup, including split loads. `deliveredPerTick` divides their sum by observed route ticks. Zero means no attributable delivery in that window. Cargo already in transit at startup may be missed.
+- A trip begins at pickup, reaches the last delivery of that load and ends at the next pickup by the same Bee. `meanOutbound`, `meanReturn` and `meanTripTicks` include waiting time. `cycleEnergyPerTick` divides fully delivered energy by summed individual trip durations. These values stay null until a clean trip closes. The window counts trips by closing tick.
+- `loadedMoves` and `emptyMoves` count observed movement. `stopped` counts failed movement, fatigue and missing paths. `pickupWait` and `deliveryWait` track explicit waits. `fallback` counts alternate activity or travel when refill demand runs out. A detour invalidates cycle timing. Later deliveries of identifiable leftover cargo still count.
+- A changed assignment, replaced Bee or missing observation breaks trip continuity. An established remote route can continue while its source room is unseen. Gaps in route coverage reset its windows. All history is bounded and clears on runtime reset. The Scheduler may skip this analysis to protect core work.
+
+These observations leave staffing, Bee orders and economic accounting unchanged.

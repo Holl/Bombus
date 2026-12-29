@@ -186,6 +186,8 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     assert.equal(global.bombus.census.queens.A.forecast.tick,100);
     assert.equal(global.bombus.census.queens.A.logistics.tick,100);
     assert.equal(global.bombus.scheduler.systems.logistics.calls,1);
+    assert.equal(global.bombus.census.queens.A.logistics.performance.tick,100);
+    assert.equal(global.bombus.scheduler.tasks['A/routes'].status,'ran');
     assert.equal(global.bombus.census.queens.A.reserve.tick,100);
     assert.equal(global.bombus.census.treasury.tick,100);
     assert.equal(global.bombus.census.queens.A.contribution.offer,0);

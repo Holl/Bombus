@@ -88,7 +88,10 @@ test('withdrawals and deliveries match energy direction and share one room log',
     finish();
     events=['box','two'].map((objectId,i)=>({event:EVENT_TRANSFER,objectId,
         data:{targetId:i?'spawn':'one',resourceType:'energy',amount:50}}));
-    const summary=finish().A.activity.recent;
+    const queen=finish().A;
+    assert.equal(queen.colony.one.activity.previous.amount,50);
+    assert.equal(queen.colony.two.activity.previous.amount,50);
+    const summary=queen.activity.recent;
     assert.equal(reads,1);
     assert.deepEqual(summary.confirmed,{collecting:1,delivering:1});
     assert.equal(summary.samples,2);
@@ -155,4 +158,13 @@ test('full loop exposes observations without issuing extra orders or writing act
     assert.deepEqual(q.activity.now,{travelling:1});
     assert.equal(JSON.stringify(Memory).includes('activity'),false);
     assert.equal(bee.memory.role,'worker');
+});
+test('no refill demand remains visible when a Worker falls back to other work',()=>{
+    activity.wait(bee,'noDeliveryDemand');
+    activity.act(bee,'moveTo',{id:'controller'});
+    finish();
+    bee.pos.x++;
+    const result=finish().A.colony.one.activity.previous;
+    assert.equal(result.noDemand,true);
+    assert.equal(result.evidence,'positionChanged');
 });

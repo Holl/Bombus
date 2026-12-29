@@ -14,8 +14,12 @@ const actions = {
 
 function record(bee, priority, type, reason, method, target, code) {
     const old = intents.get(bee);
-    if (old && old.tick === Game.time && old.priority > priority) return;
-    intents.set(bee, {tick: Game.time, priority, type, reason, method, target, code});
+    const noDemand = reason === 'noDeliveryDemand' || !!(old && old.tick === Game.time && old.noDemand);
+    if (old && old.tick === Game.time && old.priority > priority) {
+        old.noDemand = noDemand;
+        return;
+    }
+    intents.set(bee, {tick: Game.time, noDemand, priority, type, reason, method, target, code});
 }
 
 function wait(bee, reason) {
@@ -64,7 +68,7 @@ function eventType(method) {
     }
 }
 
-function outcome(last, bee) {
+function outcome(last, bee, resolved) {
     const action = last.action;
     if (action.type === 'travelling') {
         if (!bee.pos || !last.room || last.x === undefined) return 'unconfirmed';
@@ -75,7 +79,9 @@ function outcome(last, bee) {
     }
     if (action.code !== OK) return 'observed';
     if (action.method === 'pickup') {
-        return bee.store && bee.store.energy > last.energy ? 'cargoIncreased' : 'unconfirmed';
+        if (!bee.store || !(bee.store.energy > last.energy)) return 'unconfirmed';
+        resolved.amount = bee.store.energy - last.energy;
+        return 'cargoIncreased';
     }
     if (!Game.rooms[last.room] || !Game.rooms[last.room].getEventLog) return 'unconfirmed';
     const kind = eventType(action.method);
@@ -90,6 +96,10 @@ function outcome(last, bee) {
         if (data.targetId && data.targetId !== target) continue;
         if (data.resourceType && data.resourceType !== RESOURCE_ENERGY) continue;
         if (data.amount === 0) continue;
+        if ((withdraw || action.method === 'transfer') && target && data.targetId === target &&
+            data.resourceType === RESOURCE_ENERGY && Number.isFinite(data.amount) && data.amount > 0) {
+            resolved.amount = data.amount;
+        }
         return 'event';
     }
     return 'unconfirmed';
@@ -145,8 +155,10 @@ function finish(queens) {
             const last = state.last;
             let resolved = null;
             if (last) {
-                const evidence = outcome(last, bee);
-                resolved = {tick:last.action.tick, type:last.action.type, reason:last.action.reason, evidence};
+                resolved = {tick:last.action.tick, type:last.action.type, reason:last.action.reason,
+                    noDemand:last.action.noDemand};
+                const evidence = outcome(last, bee, resolved);
+                resolved.evidence = evidence;
                 if (evidence === 'stationary') {
                     resolved.type = 'waiting';
                     resolved.reason = 'noMovement';
