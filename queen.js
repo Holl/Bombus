@@ -61,6 +61,7 @@ module.exports = function(queenName){
 };
 const security = require('queen.security');
 const defense = require('queen.defense');
+const exposure = require('queen.exposure');
 module.exports.defend = security.defend;
 
 module.exports.observe = function(name, index) {
@@ -112,6 +113,9 @@ module.exports.observe = function(name, index) {
         scheduler.run('defensiveCapabilities', name, () => db.guard(name + '/defensiveCapabilities', () => {
             snapshot.security.defense = defense.assess(snapshot);
         }), {ready:indexed && ready && !!snapshot.security});
+        scheduler.run('exposure', name, () => db.guard(name + '/exposure', () => {
+            snapshot.security.exposure = exposure.assess(snapshot);
+        }), {ready:indexed && !!snapshot.security});
         scheduler.run('maintenance', name, () => db.guard(name + '/maintenance', () => {
             snapshot.realm.maintenance = runarchitect.maintenance(snapshot.realm.infrastructure);
         }), {ready:indexed});

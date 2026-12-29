@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.defense.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.defense.js`, `queen.exposure.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -880,3 +880,17 @@ global.bombus.census.queens.E24S3.security.defense.hive
 - `remotes[name].capabilities` uses only that room’s inventory and local Bees. Missing inventory yields null with observation status preserved. No cross-room tower support is assumed.
 
 The Queen retains control of responses and investment. This report neither assigns targets nor changes spending, safe mode or repair policy.
+
+## 1B.6d — Asset exposure and vulnerability
+
+The Queen schedules Security to compare current contacts with the Architect’s inventory, Census positions and Logistics assignments. This advisory report may be deferred under CPU pressure. Immediate defense is independent.
+
+```js
+global.bombus.census.queens.E24S3.security.exposure
+```
+
+- Inspect `hive.bees`, `hive.structures`, `hive.controller` and `remotes[name].exposure`. Entries are sparse. Only assets in current range or within one possible step appear. Unseen or excluded rooms return null with status and last sighting.
+- `exposed` means at least one observed regular Creep has an applicable action in range without observed safe mode or a protective rampart. An owned rampart can itself be exposed. CLAIM indicates potential controller interference, including competition for a neutral controller. Presence alone establishes no hostile intent.
+- Each threat identifies a contact, range, applicable action powers, protection and whether moving is required. A possible step assumes active MOVE, no fatigue and a stationary asset. No terrain or path search is performed. `response` gives the current defensive estimate at the contact’s present tile when available. These are alternatives, with no prediction of net damage, breach or casualties.
+- `sources[id]` links nearby threats to Harvesters, haulers and containers. `exposedAssets` counts immediately exposed assets once per route. Shared containers may serve multiple routes. A hauler can be threatened in another observed room. Check `unknown` for missing positions or locations outside coverage. The report describes assets along current operations, without inferring lost income or danger on unobserved tiles.
+- Review `unassessed` for Power Creeps, cores or incomplete contacts, `unlocated` for missing asset positions and `missing` for incomplete Architect records. A zero count cannot establish safety under incomplete observation. The Queen determines urgency and any response.
