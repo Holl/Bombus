@@ -1,5 +1,6 @@
 // Run with node --test tests/recovery.cjs. Resolve Screeps modules by filename.
 const test = require('node:test');
+Object.assign(global, {FIND_TOMBSTONES:'tombstones', FIND_RUINS:'ruins'});
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
@@ -342,4 +343,99 @@ test('Queen separates Realm, Colony and Hive from other imperial holdings', () =
     assert.deepEqual(queen.hive.sites,[]);
     assert.equal(queen.realm.home.assets.length,3);
     assert.deepEqual(Memory.census.queenObject.A.remoteRooms,{});
+});
+
+test('Economist reconciles stock by resource without counting the spawn pool or storage twice', () => {
+    const room = homeRoom('A',250);
+    const find = room.find;
+    function asset(type, energy, my=true) {
+        return {id:type,structureType:type,my,store:{energy}};
+    }
+    room.storage = objects.storage = asset('storage',1000);
+    room.storage.store.H = 200;
+    const terminal = asset('terminal',50);
+    const box = asset(STRUCTURE_CONTAINER,90,undefined);
+    delete box.my;
+    const structures = [room.storage,terminal,box,asset(STRUCTURE_TOWER,40),
+        asset('link',10),asset('lab',20),asset(STRUCTURE_SPAWN,200),
+        asset(STRUCTURE_EXTENSION,50),asset('storage',999,false)];
+    room.find = type => {
+        if (type===FIND_STRUCTURES) return structures;
+        if (type===FIND_DROPPED_RESOURCES) return [{resourceType:'energy',amount:30},{resourceType:'H',amount:5}];
+        if (type===FIND_TOMBSTONES) return [{store:{energy:8,H:2}}];
+        if (type===FIND_RUINS) return [{store:{energy:12}}];
+        return find(type);
+    };
+    main.loop();
+    const inv = global.bombus.census.queens.A.inventory;
+    assert.equal(inv.complete,true);
+    assert.deepEqual(inv.spawn,{available:250,capacity:1300,deficit:1050});
+    assert.deepEqual(inv.resources.energy,{spawn:250,storage:1000,terminal:50,container:90,
+        tower:40,link:10,other:20,dropped:30,tombstone:8,ruin:12,cargo:0,total:1510});
+    assert.equal(inv.resources.H.total,207);
+    assert.equal(inv.rooms.A.H.storage,200);
+    assert.equal(JSON.stringify(Memory).includes('inventory'),false);
+    assert.equal(calls.length,1);
+    room.storage.store.energy -= 80;
+    terminal.store.energy += 80;
+    Game.time++;
+    main.loop();
+    const next = global.bombus.census.queens.A.inventory;
+    assert.equal(next.resources.energy.total,inv.resources.energy.total);
+    assert.equal(next.resources.energy.terminal,130);
+    assert.equal(inv.resources.energy.terminal,50);
+});
+
+test('Economist follows Colony cargo across borders and excludes disputed, scouted and unseen rooms', () => {
+    homeRoom('A'); const b = homeRoom('B');
+    const observe = require('ai.queen').observe;
+    const read = () => {
+        census(observe);
+        Game.time++;
+        return global.bombus.census.queens;
+    };
+    const remote = name => ({name,find:type=>type===FIND_STRUCTURES ?
+        [{structureType:STRUCTURE_CONTAINER,store:{energy:500}}] :
+        type===FIND_SOURCES ? [{id:'source',energy:3000}] : []});
+    Game.rooms.R = remote('R');
+    Game.rooms.X = remote('X');
+    Memory.census = {queenObject:{A:{remoteRooms:{X:{sources:[]}}}}};
+    Game.creeps.hauler = {room:b,store:{energy:40,O:3},memory:{
+        queen:'A',role:'remoteWorker',remoteRoom:'R',source:'source'}};
+    let queens = read();
+    assert.equal(queens.A.inventory.resources.energy.total,840);
+    assert.equal(queens.A.inventory.rooms.R.energy.container,500);
+    assert.equal(queens.A.inventory.rooms.X,undefined);
+    assert.deepEqual(queens.A.inventory.cargoByRoom.B,{energy:40,O:3});
+    assert.equal(queens.B.inventory.resources.energy.total,300);
+    Game.creeps.second = {room:b,store:{energy:0},memory:{
+        queen:'B',role:'remoteWorker',remoteRoom:'R',source:'source'}};
+    queens = read();
+    for (const q of Object.values(queens)) {
+        assert.equal(q.inventory.excludedRooms.R,'conflict');
+        assert.equal(q.inventory.resources.energy.container,0);
+        assert.equal(q.inventory.complete,false);
+    }
+    delete Game.creeps.second;
+    delete Game.rooms.R;
+    const unseen = read().A.inventory;
+    assert.equal(unseen.excludedRooms.R,'unseen');
+    assert.equal(unseen.rooms.R,undefined);
+    assert.equal(unseen.resources.energy.total,340);
+    assert.equal(unseen.complete,false);
+});
+
+test('a failed salvage scan leaves workforce reporting and game actions intact', () => {
+    const room = homeRoom('A');
+    const find = room.find;
+    room.find = type => {
+        if (type===FIND_RUINS) throw Error('salvage unavailable');
+        return find(type);
+    };
+    main.loop();
+    assert.match(errors.shift(),/A\/economist: Error: salvage unavailable/);
+    assert.equal(calls.length,1);
+    assert.equal(global.bombus.scheduler.tasks['A/economist'].status,'failed');
+    assert.equal(global.bombus.census.queens.A.inventory,undefined);
+    assert.ok(global.bombus.census.queens.A.composition);
 });

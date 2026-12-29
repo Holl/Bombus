@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. The sections on economic flows, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -281,7 +281,7 @@ Defense and Census run first. With a valid Census, each Queen continues spawning
 
 The Scheduler chooses a starting mode from the [CPU bucket](https://docs.screeps.com/api/#Game.cpu). These initial tuning values live in `counselor.scheduler.js`. Job columns give minimum ticks between successful runs. The last column gives the total tick spending threshold for starting optional work as a percentage of the regular CPU allowance.
 
-| Mode | Minimum bucket | Empress | Workforce | Lifecycle | Activity | Threshold |
+| Mode | Minimum bucket | Empress | Economist and Workforce (each) | Lifecycle | Activity | Threshold |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Abundant | 9,000 | 1 | 1 | 1 | 1 | 150% |
 | Healthy | 7,000 | 10 | 1 | 5 | 1 | 100% |
@@ -309,3 +309,22 @@ JSON.stringify(global.bombus.scheduler.tasks["W10N10/lifecycle"])
 The persistent summary includes `averageCpu`, `bucketTrend` and `ticksUntilEmpty`. The last value projects the current drain rate and is null when there is no measured decline. Detailed history resets on a runtime restart or tick gap.
 
 System CPU excludes nested measurements so Bee costs are counted once. Each system reports calls, total CPU this tick and an average across ticks it ran. Task age counts ticks since success and is null until the first success. Status distinguishes `ran`, `notDue`, `paused`, `budget`, `dependency` and `failed`.
+
+## 1B.3a — Economist inventory
+
+The Queen asks the Economist for a read-only snapshot after core actions. The figures describe observed stock for this tick. Pending actions have no projected effect. The Economist shares the Workforce cadence and has its own CPU budget check. A skipped or failed run leaves the inventory absent. No inventory history is written to Memory.
+
+Use your Queen's room name in these console expressions.
+
+```js
+JSON.stringify(global.bombus.census.queens.E24S3.inventory)
+JSON.stringify(global.bombus.scheduler.tasks['E24S3/economist'])
+```
+
+- `spawn` gives available energy, capacity and refill deficit. The room's spawn and extension pool enters the energy balance once.
+- `resources.energy` breaks down the observed total by location. Other resources appear under their game keys when present. Storage, terminal, containers, towers, links and other owned stores are separate. Dropped resources, tombstones and ruins require recovery. Unharvested sources stay in the Realm Census.
+- `rooms` groups stationary stock by room. Only the home and visible, unowned, uncontested mining rooms qualify. Scouting alone establishes no claim. Neutral containers count as observed stock. Enemy stores are excluded.
+- `cargoByRoom` groups the Colony's cargo by the Bees' current locations, including travel outside the Realm. The sum of room stock and cargo equals the resource total. These are alternate views of the same units.
+- `complete` is false when `excludedRooms` lists an unseen, owned or disputed route or `missingCargo` lists Bees without cargo readings. Totals then cover known observations only.
+
+A resource total measures physical stock. It says nothing about safe delivery, protected reserves or how much the Empress may spend. Moving stock between locations within one inventory creates no income. Loss of vision should never be booked as spending.

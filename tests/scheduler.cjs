@@ -1,4 +1,5 @@
 const test = require('node:test');
+Object.assign(global, {FIND_TOMBSTONES:'tombstones', FIND_RUINS:'ruins'});
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
@@ -157,6 +158,7 @@ test('critical bucket and budget exhaustion preserve defense, spawn and Bee exec
     assert.deepEqual(calls,['defense','harvester','bee']);
     const r=global.bombus.scheduler;
     assert.equal(r.mode,'critical');
+    assert.equal(r.tasks["A/economist"].status,"budget");
     assert.equal(r.tasks.activity.status,'paused');
     assert.equal(r.tasks.empress.status,'paused');
     assert.equal(r.tasks['A/workforce'].status,'budget');

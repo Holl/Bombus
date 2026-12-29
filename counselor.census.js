@@ -97,6 +97,18 @@ function hostilePower(bee) {
         + bee.getActiveBodyparts(TOUGH) * 10 + bee.getActiveBodyparts(MOVE);
 }
 
+// Keep the common energy-only case allocation-free.
+function otherGoods(store) {
+    let goods;
+    for (const key in store) {
+        if (key !== RESOURCE_ENERGY && Number.isFinite(store[key]) && store[key] > 0) {
+            if (!goods) goods = {};
+            goods[key] = store[key];
+        }
+    }
+    return goods;
+}
+
 // Cache raw observations only for this pass. Never share mutable role queues.
 function roomCensus(name, index) {
     if (index.rooms[name]) return index.rooms[name];
@@ -110,7 +122,7 @@ function roomCensus(name, index) {
     }));
     const assets = structures.map(s => ({
         id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, hits: s.hits, hitsMax: s.hitsMax,
-        energy: s.store && s.store[RESOURCE_ENERGY]
+        energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store)
     }));
     const demand = [];
     for (const s of room.find(FIND_MY_STRUCTURES)) {
@@ -122,8 +134,8 @@ function roomCensus(name, index) {
         id: s.id, type: s.structureType, my: s.my, progress: s.progress, total: s.progressTotal
     }));
     const drops = room.find(FIND_DROPPED_RESOURCES)
-        .filter(r => r.resourceType === RESOURCE_ENERGY)
-        .map(r => ({id: r.id, energy: r.amount}));
+        .map(r => ({id:r.id, resource:r.resourceType, amount:r.amount,
+            energy:r.resourceType === RESOURCE_ENERGY ? r.amount : 0}));
     return index.rooms[name] = {
         name, visible: true, lastSeen: index.tick, sources, assets, demand, sites, drops,
         level: controller && controller.level, downgrade: controller && controller.ticksToDowngrade,
@@ -147,7 +159,7 @@ function colonyCensus(name, index, queen) {
             : m.source && (m.source.id || m.source);
         colony[beeName] = {
             role, source, room: bee.room && bee.room.name, remoteRoom: m.remoteRoom, targetRoom: m.targetRoom,
-            energy: bee.store && bee.store.energy, spawning: !!bee.spawning, ttl: bee.ticksToLive
+            energy: bee.store && bee.store.energy, goods: otherGoods(bee.store), spawning: !!bee.spawning, ttl: bee.ticksToLive
         };
         append(queen.bees, role, beeName);
         if (!adopting && m.deliveryTargetID && bee.store.energy) {

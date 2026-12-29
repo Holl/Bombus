@@ -1,4 +1,5 @@
 const test = require('node:test');
+Object.assign(global, {FIND_TOMBSTONES:'tombstones', FIND_RUINS:'ruins'});
 const assert = require('node:assert/strict');
 process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
 require('node:module').Module._initPaths();
