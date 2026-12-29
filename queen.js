@@ -59,10 +59,14 @@ module.exports = function(queenName){
         if (queenObj.levelUpBool) runarchitect(queenName, queenObj.level);
     }));
 };
-module.exports.defend = require('queen.security').defend;
+const security = require('queen.security');
+module.exports.defend = security.defend;
 
 module.exports.observe = function(name, index) {
     const snapshot = scheduler.measure('queenCensus', () => census.queenCensus(name, index));
+    scheduler.measure('security', () => db.guard(name + '/security', () => {
+        snapshot.security = security.assess(snapshot, index.tick);
+    }));
     scheduler.afterCore(() => {
         if (index.queens[name] !== snapshot) return;
         const economicReady = scheduler.run('economist', name, () => db.guard(name + '/economist', () => {

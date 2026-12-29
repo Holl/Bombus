@@ -159,6 +159,8 @@ test('critical bucket and budget exhaustion preserve defense, spawn and Bee exec
     assert.deepEqual(calls,['defense','harvester','bee']);
     const r=global.bombus.scheduler;
     assert.equal(r.mode,'critical');
+    assert.equal(global.bombus.census.queens.A.security.hive.status,'clear');
+    assert.equal(r.systems.security.calls,1);
     assert.equal(r.tasks["A/economist"].status,"budget");
     assert.equal(r.tasks.activity.status,'paused');
     assert.equal(r.tasks.treasury.status,'budget');

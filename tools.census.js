@@ -120,16 +120,22 @@ function roomCensus(name, index) {
     const sources = room.find(FIND_SOURCES).map(s => ({
         id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, energy: s.energy, capacity: s.energyCapacity, regeneration: s.ticksToRegeneration
     }));
-    const assets = structures.map(s => ({
-        id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, hits: s.hits, hitsMax: s.hitsMax,
-        ticksToDecay: s.ticksToDecay,
-        energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store),
-        free: (s.structureType === STRUCTURE_CONTAINER || s === room.storage) && s.store && s.store.getFreeCapacity
-            ? s.store.getFreeCapacity(RESOURCE_ENERGY) : undefined
-    }));
+    const invaderCores = [];
+    const assets = structures.map(s => {
+        if (s.structureType === 'invaderCore') invaderCores.push(s.id);
+        return {
+            id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, hits: s.hits, hitsMax: s.hitsMax,
+            ticksToDecay: s.ticksToDecay,
+            energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store),
+            free: (s.structureType === STRUCTURE_CONTAINER || s === room.storage) && s.store && s.store.getFreeCapacity
+                ? s.store.getFreeCapacity(RESOURCE_ENERGY) : undefined
+        };
+    });
+    const towerIds = [];
     const demand = [];
     for (const s of room.find(FIND_MY_STRUCTURES)) {
         if (![STRUCTURE_SPAWN, STRUCTURE_EXTENSION, STRUCTURE_TOWER].includes(s.structureType)) continue;
+        if (s.structureType === STRUCTURE_TOWER) towerIds.push(s.id);
         const thirst = s.store.getFreeCapacity(RESOURCE_ENERGY);
         if (thirst > 0) demand.push({id: s.id, name: s.name, thirst});
     }
@@ -148,6 +154,7 @@ function roomCensus(name, index) {
         energyNow: room.energyAvailable, energyMax: room.energyCapacityAvailable,
         storage: room.storage ? room.storage.id : false,
         storedEnergy: room.storage ? room.storage.store.energy : 0,
+        invaderCores, towerIds,
         hostiles: hostiles.map(c => c.id),
         hostilePower: hostiles.reduce((sum, c) => sum + hostilePower(c), 0)
     };
