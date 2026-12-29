@@ -265,7 +265,7 @@ test('inventory stays independent of mutable queues and preserves legacy spawn s
     room.find = type => {
         if (type === FIND_HOSTILE_CREEPS) threats++;
         if (type === FIND_STRUCTURES) return [{id:'box',structureType:STRUCTURE_CONTAINER,
-            hits:50,hitsMax:100,store:{energy:70}}];
+            hits:50,hitsMax:100,ticksToDecay:45,store:{energy:70}}];
         if (type === FIND_DROPPED_RESOURCES) return [{id:'drop',resourceType:'energy',amount:25}];
         if (type === FIND_CONSTRUCTION_SITES) return [{id:'site',progress:20,progressTotal:100}];
         return find(type);
@@ -285,6 +285,9 @@ test('inventory stays independent of mutable queues and preserves legacy spawn s
     assert.deepEqual(queen.thirstyStructures,[]);
     assert.equal(home.demand[0].thirst,50);
     assert.equal(home.assets[0].energy,70);
+    assert.equal(home.assets[0].ticksToDecay,45);
+    assert.equal(global.bombus.census.queens.A.realm.maintenance.summary.repairEnergy,1);
+    assert.equal(JSON.stringify(Memory).includes('maintenance'),false);
     assert.equal(home.drops[0].energy,25);
     assert.equal(home.sites[0].progress,20);
     assert.equal(colony.one.source,'Asrc');

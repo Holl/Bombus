@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -45,7 +45,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.architect.js`, `queen.maintenance.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Observations, scheduling, event access, diagnostics and common operations | `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -717,3 +717,36 @@ global.bombus.census.queens.E24S3.realm.infrastructure.remotes
 - `roads[roomName]` gives built and planned road segments throughout the Realm. It references each room's road group. Use that room's `byId` or `byTile` for locations. Adding these counts to room totals would double count roads.
 - `remotes[roomName]` provides `status`, `lastSeen` and `inventory`. Visible, eligible rooms have their own indexes using the same structure and site filters as the home room. An empty room has zero counts. An unseen, owned or disputed room has null inventory and null road counts. A missing last sighting is null. Scouted-only rooms stay outside this report.
 - `summary.built` and `summary.sites` count observed structures and construction sites. `roads` and `roadSites` are subsets. Check `complete` and `excludedRooms` before comparing totals. Completeness covers currently inferred assignments only. A drop in coverage or a change of assignments cannot establish destruction.
+
+## 1B.5b — Structural health and maintenance
+
+The Architect reads the current Realm inventory after the Scheduler admits `maintenance`. The report covers completed structures only. It uses no additional searches or persistent Memory. Construction, Carpenter orders, staffing and spending policy remain unchanged.
+
+```js
+global.bombus.census.queens.E24S3.realm.maintenance.summary
+global.bombus.census.queens.E24S3.realm.maintenance.priorities
+global.bombus.census.queens.E24S3.realm.maintenance.remotes
+```
+
+Use each priority ID in `byId` for its room, type, durability, reason, cost and decay estimate. Look up its tile in the corresponding infrastructure inventory. The `hive` summary covers the home room. Each remote has a status, last sighting and separate summary. The Realm summary includes the home room and all eligible visible remotes exactly once. A shared source container still counts once.
+
+### Initial priority rules
+
+| Priority | Evidence |
+| --- | --- |
+| Urgent | Projected natural decay failure within 100 ticks or ordinary structures at 25% integrity or lower. |
+| Soon | Ordinary integrity above 25% through 60%, any other damage to a spawn, tower or storage, or a rampart facing lethal decay with no known deadline. |
+| Routine | Remaining ordinary damage, including light road and container wear. |
+| Healthy | Ordinary structure at full durability. |
+| Ungraded | Fortification without an immediate decay concern. No strategic defense target has been set. |
+| Unknown | Unusable type, ID or durability reading. |
+
+These thresholds are advisory tuning choices. Urgent and soon lists put imminent deadlines first, then essential structures (spawns, towers, storage and sole source containers), then earlier estimated decay failure and lower integrity. Routine order follows Census. A priority does not identify the cause of damage or prove a route has already failed.
+
+### Cost and timing
+
+- `repairHits` and `repairEnergy` describe the ordinary backlog. Energy rounds up per structure using [Screeps constants](https://docs.screeps.com/api/#Constants). The Economist already includes home repairs. Do not charge those repairs again.
+- Walls and ramparts have separate counts. `rampartSurvivalEnergy` estimates only the energy to survive the next decay with at least one hit remaining. It provides no assurance against attack.
+- `decayEnergyPerTick` estimates ongoing natural wear at standard repair efficiency. It includes ramparts and distinguishes home and remote containers. [Road decay](https://github.com/screeps/engine/blob/master/src/processor/intents/roads/tick.js) scales with the same terrain multiplier as [road durability](https://github.com/screeps/engine/blob/master/src/processor/intents/creeps/build.js). The Architect derives it from maximum hits without reading terrain again.
+- `decay.failureIn` starts at the observed `ticksToDecay` and adds the remaining decay intervals until failure. This assumes no repairs, attacks or additional traffic effects. Traffic can shorten a road's lifespan. Missing timers leave the deadline null.
+- Check `complete`, `excludedRooms`, `summary.unknown` and `summary.missingTimers` before interpreting totals. Excluded remotes have a null summary. A skipped assessment leaves the whole report absent.

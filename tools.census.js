@@ -122,6 +122,7 @@ function roomCensus(name, index) {
     }));
     const assets = structures.map(s => ({
         id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, hits: s.hits, hitsMax: s.hitsMax,
+        ticksToDecay: s.ticksToDecay,
         energy: s.store && s.store[RESOURCE_ENERGY], goods: otherGoods(s.store),
         free: (s.structureType === STRUCTURE_CONTAINER || s === room.storage) && s.store && s.store.getFreeCapacity
             ? s.store.getFreeCapacity(RESOURCE_ENERGY) : undefined

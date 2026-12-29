@@ -65,6 +65,7 @@ function inventory(snapshot) {
     return indexRoom(snapshot.realm.home, snapshot.hive, snapshot.logistics);
 }
 module.exports.inventory = inventory;
+module.exports.maintenance = require('queen.maintenance').assess;
 
 // Geography and purpose overlap. Road groups reference the same room records,
 // including the home stretch of the network, without adding them to totals twice.

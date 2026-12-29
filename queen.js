@@ -96,11 +96,14 @@ module.exports.observe = function(name, index) {
                 worker:noHaulers, remoteWorker:noHaulers, collector:noCollector, drone:noDrones
             }, result && result.code === OK ? result.role : null);
         }), {ready:diagnosed && lifecycleReady});
-        scheduler.run('infrastructure', name, () => db.guard(name + '/infrastructure', () => {
+        const indexed = scheduler.run('infrastructure', name, () => db.guard(name + '/infrastructure', () => {
             const report = runarchitect.realmInventory(snapshot);
             snapshot.realm.infrastructure = report;
             snapshot.hive.infrastructure = report.hive;
         }), {ready:mapped});
+        scheduler.run('maintenance', name, () => db.guard(name + '/maintenance', () => {
+            snapshot.realm.maintenance = runarchitect.maintenance(snapshot.realm.infrastructure);
+        }), {ready:indexed});
     });
     return snapshot;
 };
