@@ -1,23 +1,5 @@
 // Independent options for the Queen. No targeting or orders.
-function range(a,b) {
-    return Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y));
-}
-
-function multiplier(tower) {
-    let factor = 1;
-    for (const e of tower.effects || []) {
-        if (e.ticksRemaining <= 0 || (e.effect !== PWR_OPERATE_TOWER && e.effect !== PWR_DISRUPT_TOWER)) continue;
-        factor *= POWER_INFO[e.effect].effect[e.level-1];
-    }
-    return factor;
-}
-
-// Apply range loss and active effects before rounding each tower separately.
-function output(base, distance, factor) {
-    const beyond = Math.max(0, Math.min(distance,TOWER_FALLOFF_RANGE) - TOWER_OPTIMAL_RANGE);
-    const loss = base * TOWER_FALLOFF * beyond / (TOWER_FALLOFF_RANGE - TOWER_OPTIMAL_RANGE);
-    return Math.floor((base-loss)*factor);
-}
+const {range, multiplier, output} = require('tools.combat');
 
 function towers(inventory) {
     const group = inventory.byType.tower;
