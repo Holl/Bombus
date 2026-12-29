@@ -4,7 +4,7 @@ process.env.NODE_PATH = require('node:path').resolve(__dirname,'..');
 require('node:module').Module._initPaths();
 const security = require('queen.security');
 Object.assign(global,{TOWER_ENERGY_COST:10,STRUCTURE_TOWER:"tower",FIND_HOSTILE_CREEPS:1,FIND_HOSTILE_POWER_CREEPS:2,FIND_MY_STRUCTURES:3,
-    EVENT_ATTACK:1,EVENT_HEAL:6,EVENT_ATTACK_CONTROLLER:4,EVENT_ATTACK_TYPE_HIT_BACK:5});
+    EVENT_ATTACK:1,EVENT_OBJECT_DESTROYED:2,EVENT_REPAIR:7,EVENT_HEAL:6,EVENT_ATTACK_CONTROLLER:4,EVENT_ATTACK_TYPE_HIT_BACK:5});
 const unit = (id,username='visitor',hits=500,x=0) =>
     ({id,name:id,owner:{username},hits,hitsMax:1000,pos:{x,y:10}});
 const shot = (objectId='tower',targetId='tank',attackType=2) =>
@@ -245,4 +245,107 @@ test('unseen remote breaks tactical continuity and keeps Hive evidence separate'
     assert.equal(check(),null);
     remote.observation.visible=true;
     assert.deepEqual(check(),[]);
+});
+
+test('two towers share one observed HP delta, with other attacks and logged healing explicit',()=>{
+    snapshot.realm.home.towerIds=['tower','second'];
+    step([unit('tank','red',1000)]);
+    const r=step([unit('tank','red',850)],[shot(),shot('second'),shot('outsider'),
+        {event:EVENT_HEAL,objectId:'h',data:{targetId:'tank',amount:50}}]);
+    const e=r.contacts[0].effectiveness;
+    assert.equal(e.nominalDamage,400);
+    assert.equal(e.observedHealing,50);
+    assert.equal(e.otherAttacks,1);
+    assert.equal(e.energy,20);
+    assert.equal(e.volleyTicks,1);
+    assert.equal(e.lastVolleyLoss,150);
+    assert.equal(e.lossPerEnergy,7.5);
+    const healed=step([unit('tank','red',1000)]);
+    assert.equal(healed.contacts[0].effectiveness.netLoss,0);
+    assert.equal(e.netLoss,150);
+    assert.equal(r.engagement.totals.energy,20);
+});
+test('repeat visits separate attack cost from persistent damage, including shots at withdrawal',()=>{
+    const tank=hits=>unit('tank','red',hits);
+    step([tank(1000)]);
+    step([tank(800)],[shot()]);
+    const gone=step([],[shot()]);
+    const absent=gone.recent[0].effectiveness;
+    assert.equal(absent.status,'absent');
+    assert.equal(absent.netLoss,null);
+    assert.equal(absent.lastVolleyLoss,null);
+    assert.equal(absent.lossPerEnergy,null);
+    step([]);
+    assert.equal(logReads,2);
+    const returned=step([tank(1000)]);
+    const e=returned.contacts[0].effectiveness;
+    assert.equal(e.lastReturn.retainedLoss,0);
+    assert.equal(e.lastReturn.changeSinceLastSeen,200);
+    assert.equal(e.lastReturn.visitEnergy,20);
+    assert.equal(e.lossPerEnergy,0);
+    const second=step([],[shot()]);
+    assert.equal(second.engagement.perContactTick,10);
+    assert.equal(second.engagement.perElapsedTick,6);
+    const again=step([tank(950)]).contacts[0].effectiveness;
+    assert.equal(again.returns,2);
+    assert.equal(again.energy,30);
+    assert.equal(again.lastReturn.visitEnergy,10);
+    assert.equal(again.lastReturn.retainedLoss,50);
+    assert.equal(again.netLoss,50);
+    assert.equal(e.returns,1);
+});
+test('spending splits attack, healing and repair, including targets outside contact records',()=>{
+    snapshot.realm.home.towerIds=['tower','second','third'];
+    step([unit('tank')]);
+    const r=step([unit('tank')],[shot('tower','wall'),
+        {event:EVENT_HEAL,objectId:'second',data:{targetId:'bee',amount:100}},
+        {event:EVENT_REPAIR,objectId:'third',data:{targetId:'wall',energySpent:10}},
+        shot('stranger','bee')]);
+    const totals=r.engagement.totals;
+    assert.equal(totals.energy,30);
+    assert.equal(totals.unassignedShots,1);
+    assert.equal(totals.attackEnergy,10);
+    assert.equal(totals.healEnergy,10);
+    assert.equal(totals.repairEnergy,10);
+    assert.equal(r.contacts[0].effectiveness,undefined);
+});
+test('destruction requires an event and never credits the full kill to tower fire',()=>{
+    step([unit('tank')]);
+    const r=step([],[shot(),{event:EVENT_OBJECT_DESTROYED,objectId:'tank',data:{type:'creep'}}]);
+    assert.equal(r.recent[0].effectiveness.status,'destroyed');
+    assert.equal(r.recent[0].effectiveness.destroyedAt,10);
+    assert.equal(r.recent[0].effectiveness.lossPerEnergy,null);
+    assert.equal(r.engagement.totals.energy,10);
+    for(let n=0;n<150;n++) step();
+    assert.equal(step().engagement,null);
+});
+test('unreadable logs reset cost and damage baselines without assuming zero expenditure',()=>{
+    step([unit('tank')]);
+    step([unit('tank')],[shot()]);
+    const unknown=step([unit('tank','visitor',900)],null);
+    assert.equal(unknown.engagement,null);
+    assert.equal(unknown.contacts[0].effectiveness,undefined);
+    const fresh=step([unit('tank','visitor',700)],[shot()]);
+    assert.equal(fresh.engagement.totals.energy,10);
+    assert.equal(fresh.contacts[0].effectiveness.initialHits,900);
+});
+test('remote expenditure uses the previous tower roster and stays separate from home',()=>{
+    const remote=snapshot.realm.remotes.R={observation:{...snapshot.realm.home,name:'R',
+        towerIds:['remoteTower']},lastSeen:10};
+    Game.rooms.R={...live,units:[unit('tank')]};
+    const check=()=>{
+        const r=security.assess(snapshot,Game.time);
+        Game.time++;
+        return r;
+    };
+    check();
+    remote.observation.towerIds=[];
+    Game.rooms.R.log=[shot('remoteTower')];
+    const r=check();
+    assert.equal(r.remotes.R.engagement.totals.energy,10);
+    assert.equal(r.hive.engagement,null);
+    remote.observation.visible=false;
+    const missing=check().remotes.R;
+    assert.equal(missing.engagement,null);
+    assert.equal(missing.recent[0].effectiveness,undefined);
 });

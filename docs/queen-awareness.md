@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Phase 1B.6e interprets observed tactics. Phase 1B.6f.1 measures defensive endurance and readiness. Phase 1B.6f.2 projects damage and healing. Phase 1B.6f.3 compares asset survival and breach timelines. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Phase 1B.6e interprets observed tactics. Phase 1B.6f.1 measures defensive endurance and readiness. Phase 1B.6f.2 projects damage and healing. Phase 1B.6f.3 compares asset survival and breach timelines. Phase 1B.6f.4 measures observed tower spending and persistent damage. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -47,7 +47,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
 | Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.tactics.js`, `queen.defense.js`, `queen.readiness.js`, `queen.sustain.js`, `queen.survival.js`, `queen.exposure.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
-| Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.combat.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
+| Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.combat.js`, `tools.engagement.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
 | Bee | Role behavior for individual Bees, including members of imperial swarms | `bee.worker.js`, `bee.harvester.js`, `bee.swarm.js` and the other `bee.*` modules |
 
@@ -953,11 +953,27 @@ Each scenario assumes one owner’s in-range contacts focus on one stationary as
 - `lossRace` and `breachRace` compare the unassisted deadline with the single attacker’s supported elimination estimate under focused fire. Same-tick results are explicitly separate. A missing comparison means insufficient evidence or multiple attackers. Never combine focused fire with the same towers’ healing or repairs.
 - Up to 12 asset and owner combinations rotate per Queen per tick. Check for `deferred`, `incomplete`, movement requirements and unassessed contacts before interpreting silence. The Queen determines the consequences and response.
 
+## 1B.6f.4 — Engagement effectiveness and expenditure
+
+Security measures what happened using the existing previous-tick event log and prior tower roster. The Queen decides whether expenditure is acceptable and whether to commission further analysis. This is an observational breakdown of costs already included in the Economist’s flows. Never deduct them again.
+
+```js
+global.bombus.census.queens.E24S3.security.hive.engagement
+global.bombus.census.queens.E24S3.security.hive.contacts.map(c => [c.id, c.effectiveness])
+```
+
+Each room keeps independent measurements. The same fields are available under `security.remotes[room]`.
+
+- `previousTick.cost` counts logged owned tower attacks, heals and repairs on ticks with contacts. Attack and heal energy correspond to the Economist’s defense category. Tower repairs fall under repairs. `unassignedShots` includes fire at objects outside the known contact list. `nominalDamage` sums reported attack damage before armor and healing. Check `unknownDamage` for incomplete logs of shot strength.
+- `engagement.totals` accumulates contact-tick expenditure. `perContactTick` divides by observed contact ticks. `perElapsedTick` spreads that same cost over the interval from `first` to `last`, including intervening absences. The interval pauses in peace. No extra logs are scanned for peaceful ticks. Ordinary maintenance during those ticks is outside this measure.
+- Each targeted contact’s `effectiveness` tracks shot and volley counts, energy, nominal damage, logged healing and other attacks. `lastVolleyLoss` compares hits across one firing tick, once for all towers combined. `netLoss` compares current hits with hits immediately before the first observed shot. `lossPerEnergy` divides this observed change by energy fired at that contact. Negative values indicate recovery beyond baseline. These observations cannot isolate the contribution of towers when other damage and healing occur.
+- On a return following tower fire, `lastReturn.retainedLoss` compares pre-fire hits on the preceding visit with hits on re-entry. `visitEnergy` inside that return records what that visit cost. `changeSinceLastSeen` compares only the last sighting with the return. A fully recovered contact can still have been deterred. Security assigns no judgment of waste.
+- Absent contacts move to `recent` with unknown current damage. Only a destruction event establishes destruction. It does not establish a tower kill. A lost observation or unreadable contact log resets the cost baseline. History is heap-only, with the existing contact retention limits. Room totals expire after 150 quiet ticks and can include contacts no longer in the bounded recent list.
+
 ## Remaining governance roadmap
 
 | Phase | Authority | Question |
 | --- | --- | --- |
-| 1B.6f.4 — Engagement effectiveness and spending | Security | What is current fire achieving for its cost? |
 | 1B.6f.5 — Commissioned scenarios | Security | What outcomes follow from the alternatives the Queen asks about? |
 | 1B.7 — Realm health and threat severity | Queen | How consequential is the projected loss across my Realm? |
 | 1B.8 — Seasonal assessment | Queen | Which season best describes my circumstances? |

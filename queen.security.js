@@ -1,3 +1,4 @@
+const engagementStats = require('tools.engagement');
 const tactics = require('queen.tactics');
 const body = require('tools.body');
 const events = require('tools.events');
@@ -92,7 +93,7 @@ function contacts(room) {
 
 // Events describe the previous tick. An attack intent alone proves no expenditure.
 function engagement(name, prior, tick) {
-    const result = {tick:tick-1, status:'unobserved', shots:[], attacks:[], heals:[]};
+    const result = {tick:tick-1, status:'unobserved', shots:[], attacks:[], heals:[], destroyed:[], otherHits:[]};
     if (!prior || !prior.visible) return result;
     if (!prior.present.size) {
         result.status = 'noContacts';
@@ -101,11 +102,17 @@ function engagement(name, prior, tick) {
     const log = events.read(name);
     if (!log) return result;
     result.status = 'observed';
-    for (const {event, objectId, data} of log.events) {
+    result.cost = engagementStats.empty();
+    for (const entry of log.events) {
+        const {event, objectId, data} = entry;
         const target = data && data.targetId;
         const actor = prior.present.has(objectId);
+        const tower = prior.towers.has(objectId);
+        if (tower) engagementStats.account(result.cost,entry,prior.present.has(target));
+        if (event === EVENT_OBJECT_DESTROYED && actor) result.destroyed.push(objectId);
+        if (event === EVENT_ATTACK && !tower && prior.present.has(target)) result.otherHits.push(target);
         if (event === EVENT_ATTACK && data) {
-            if (prior.towers.has(objectId) && prior.present.has(target)) {
+            if (tower && prior.present.has(target)) {
                 result.shots.push({tower:objectId, target, damage:data.damage});
             }
             if (actor && data.attackType !== EVENT_ATTACK_TYPE_HIT_BACK) {
@@ -187,6 +194,12 @@ function observe(room, prior, tick, lastSeen, colony) {
         }
         records.set(c.id,Object.assign(r,c,{lastSeen:tick}));
     }
+    const spending = engagementStats.summarize(action,prior && prior.spending,RETENTION);
+    if (spending && (action.status === 'observed' || present.size)) {
+        engagementStats.measure(action,prior,records,present,tick);
+    } else if (!spending) {
+        for (const record of records.values()) if (record.effectiveness) delete record.effectiveness;
+    }
     // Never truncate current contacts. Retain the most recent missing ones first.
     const recent = [];
     for (const [id,r] of records) if (!present.has(id)) recent.push(r);
@@ -196,10 +209,10 @@ function observe(room, prior, tick, lastSeen, colony) {
     }
     const report = {status:!visible ? 'unknown' : present.size ? 'present' : 'clear',
         lastSeen:visible ? tick : lastSeen, contacts:units.map(c => records.get(c.id)),
-        byOwner:visible ? byOwner(units) : null, recent, previousTick:action, signals};
+        engagement:spending, byOwner:visible ? byOwner(units) : null, recent, previousTick:action, signals};
     report.tactics = visible ? tactics.findings(records,tick) : null;
     const targets = present.size ? tactics.targets(room,colony) : null;
-    return {visible, present, towers, records, report, targets};
+    return {visible, present, towers, records, report, targets, spending};
 }
 
 function assess(snapshot, tick) {
