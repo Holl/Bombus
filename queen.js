@@ -97,7 +97,9 @@ module.exports.observe = function(name, index) {
             }, result && result.code === OK ? result.role : null);
         }), {ready:diagnosed && lifecycleReady});
         scheduler.run('infrastructure', name, () => db.guard(name + '/infrastructure', () => {
-            snapshot.hive.infrastructure = runarchitect.inventory(snapshot);
+            const report = runarchitect.realmInventory(snapshot);
+            snapshot.realm.infrastructure = report;
+            snapshot.hive.infrastructure = report.hive;
         }), {ready:mapped});
     });
     return snapshot;

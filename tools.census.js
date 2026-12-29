@@ -220,15 +220,20 @@ function realmCensus(name, index, prior) {
     return {realm: {home, remotes}, scoutedRooms, remoteRooms, lastSeen};
 }
 
-function hiveInventory(home, queen) {
+function infrastructureRecords(room) {
     return {
-        structures: home.assets.filter(s => s.type !== STRUCTURE_CONTROLLER &&
+        structures: room.assets.filter(s => s.type !== STRUCTURE_CONTROLLER &&
             (s.my || [STRUCTURE_ROAD, STRUCTURE_CONTAINER, STRUCTURE_WALL].includes(s.type))),
-        sites: home.sites.filter(s => s.my !== false),
+        sites: room.sites.filter(s => s.my !== false)
+    };
+}
+
+function hiveInventory(home, queen) {
+    return Object.assign(infrastructureRecords(home), {
         spawns: queen.spawns.slice(),
         idleSpawns: queen.inactiveSpawns.slice(),
         storage: home.storage
-    };
+    });
 }
 
 function queenCensus(name, index) {
@@ -302,5 +307,5 @@ function runCensus(observe = queenCensus) {
 }
 
 module.exports = Object.assign(runCensus, {
-    imperialCensus, queenCensus, roomCensus, visibleHostiles
+    imperialCensus, queenCensus, roomCensus, visibleHostiles, infrastructureRecords
 });

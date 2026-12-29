@@ -1,10 +1,11 @@
 var db = require('tools.debug');
+const {infrastructureRecords} = require('tools.census');
 
 module.exports = function(queenName){
 	levelUpConstruction(queenName);
 }
 
-// Index the Queen's home Census for the Architect. The level-up builder below
+// Index one room's Census for the Architect. The level-up builder below
 // remains an independent action and never depends on this optional report.
 const functionsByType = {
     spawn:'spawning', extension:'spawning',
@@ -21,9 +22,7 @@ function group(index, key, kind, id) {
     if (id) entry[kind === 'built' ? 'structureIds' : 'siteIds'].push(id);
 }
 
-module.exports.inventory = function(snapshot) {
-    const {hive, logistics, realm} = snapshot;
-    const home = realm.home;
+function indexRoom(room, records, logistics) {
     const totals = {built:0, sites:0};
     const byId = Object.create(null), byTile = Object.create(null);
     const byType = Object.create(null), byFunction = Object.create(null);
@@ -46,20 +45,61 @@ module.exports.inventory = function(snapshot) {
             (byTile[key] || (byTile[key] = [])).push(id);
         }
     }
-    for (const structure of hive.structures) index(structure, 'built');
-    for (const site of hive.sites) index(site, 'sites');
+    for (const structure of records.structures) index(structure, 'built');
+    for (const site of records.sites) index(site, 'sites');
 
     // Link source infrastructure without counting shared containers twice.
     const sources = {};
-    for (const source of home.sources) {
+    for (const source of room.sources) {
         const route = logistics.sources[source.id];
         sources[source.id] = {x:source.x, y:source.y,
             containers:route.containers.filter(id => byId[id]),
             containerSites:route.sites.filter(id => byId[id])};
     }
-    return {tick:logistics.tick, room:home.name, totals, byType, byFunction, byId, byTile,
-        missing, sources, controller:{id:home.controllerId, level:home.level,
-            x:home.controllerX, y:home.controllerY}};
+    return {tick:logistics.tick, room:room.name, totals, byType, byFunction, byId, byTile,
+        missing, sources, controller:{id:room.controllerId, level:room.level,
+            x:room.controllerX, y:room.controllerY}};
+}
+
+function inventory(snapshot) {
+    return indexRoom(snapshot.realm.home, snapshot.hive, snapshot.logistics);
+}
+module.exports.inventory = inventory;
+
+// Geography and purpose overlap. Road groups reference the same room records,
+// including the home stretch of the network, without adding them to totals twice.
+module.exports.realmInventory = function(snapshot) {
+    const {realm, logistics} = snapshot;
+    const hive = inventory(snapshot);
+    const remotes = {}, roads = {};
+    const summary = {built:0, sites:0, roads:0, roadSites:0, excludedRooms:[], complete:true};
+
+    function include(report) {
+        const group = report.byType.road ||
+            {built:0, sites:0, structureIds:[], siteIds:[]};
+        roads[report.room] = group;
+        summary.built += report.totals.built;
+        summary.sites += report.totals.sites;
+        summary.roads += group.built;
+        summary.roadSites += group.sites;
+    }
+
+    include(hive);
+    for (const name in realm.remotes) {
+        const {observation, lastSeen = null} = realm.remotes[name];
+        const status = logistics.rooms[name].status;
+        const entry = remotes[name] = {status,
+            lastSeen:observation.visible ? logistics.tick : lastSeen, inventory:null};
+        if (status !== 'visible') {
+            summary.complete = false;
+            summary.excludedRooms.push(name);
+            roads[name] = null;
+            continue;
+        }
+        entry.inventory = indexRoom(observation, infrastructureRecords(observation), logistics);
+        include(entry.inventory);
+    }
+    return {tick:logistics.tick, hive, remotes, roads, summary};
 };
 
 // This is the functionality that adds contruction projects

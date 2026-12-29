@@ -64,3 +64,65 @@ test('rebuilding the inventory drops vanished objects and keeps incomplete obser
     assert.deepEqual(r.missing,{id:1,type:1,position:1});
     assert.equal(r.byTile['undefined,undefined'],undefined);
 });
+
+test('Realm roads span rooms and share indexes without double counting or merging tiles',()=>{
+    const q=fixture();
+    const room=q.realm.remotes.R.observation;
+    room.assets.push({id:'remoteRoad',type:'road',x:10,y:10},
+        {id:'foreignTower',type:'tower',my:false},{id:'control',type:'controller'});
+    room.sites.push({id:'newRoad',type:'road',my:true,x:4,y:4},
+        {id:'foreignRoad',type:'road',my:false,x:5,y:5});
+    q.scoutedRooms={S:{observation:room}};
+    q.logistics=mapSupply(q,3);
+    const before=JSON.stringify(q);
+    const report=architect.realmInventory(q);
+    assert.equal(JSON.stringify(q),before);
+    assert.equal(report.remotes.S,undefined);
+    assert.deepEqual(report.summary,{built:6,sites:3,roads:2,roadSites:1,complete:true,excludedRooms:[]});
+    assert.equal(report.roads.A,report.hive.byType.road);
+    assert.deepEqual(report.roads.R.structureIds,['remoteRoad']);
+    assert.deepEqual(report.roads.R.siteIds,['newRoad']);
+    const remote=report.remotes.R.inventory;
+    assert.deepEqual(remote.byTile['10,10'],['remoteRoad']);
+    assert.deepEqual(report.hive.byTile['10,10'],['shared','road']);
+    assert.deepEqual(remote.sources.r.containers,['remoteBox']);
+    assert.equal(remote.byId.foreignTower,undefined);
+    assert.equal(remote.byId.control,undefined);
+    assert.equal(report.remotes.R.lastSeen,3);
+});
+
+test('loss of vision yields partial coverage and an unknown count until the next sighting',()=>{
+    const q=fixture();
+    const remote=q.realm.remotes.R;
+    const initial=architect.realmInventory(q);
+    assert.equal(initial.remotes.R.inventory.totals.built,1);
+    remote.lastSeen=1;
+    remote.observation={name:'R',visible:false};
+    q.logistics=mapSupply(q,2);
+    const unseen=architect.realmInventory(q);
+    assert.deepEqual(unseen.remotes.R,{status:'unseen',lastSeen:1,inventory:null});
+    assert.equal(unseen.roads.R,null);
+    assert.equal(unseen.summary.complete,false);
+    assert.deepEqual(unseen.summary.excludedRooms,['R']);
+    remote.observation={name:'R',visible:true,sources:[],assets:[],sites:[],drops:[]};
+    q.logistics=mapSupply(q,3);
+    const empty=architect.realmInventory(q);
+    assert.equal(empty.summary.complete,true);
+    assert.equal(empty.remotes.R.inventory.totals.built,0);
+    assert.equal(empty.roads.R.built,0);
+    assert.equal(empty.remotes.R.lastSeen,3);
+});
+
+test('conflicting or owned remotes stay outside totals even with current vision',()=>{
+    for (const status of ['conflict','owned']) {
+        const q=fixture();
+        if (status==='conflict') q.realm.remotes.R.conflict=true;
+        else q.realm.remotes.R.observation.owner='Other';
+        q.logistics=mapSupply(q,5);
+        const report=architect.realmInventory(q);
+        assert.equal(report.remotes.R.status,status);
+        assert.equal(report.remotes.R.inventory,null);
+        assert.equal(report.summary.built,report.hive.totals.built);
+        assert.equal(report.summary.complete,false);
+    }
+});

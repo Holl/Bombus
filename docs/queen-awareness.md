@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -14,7 +14,8 @@ Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assess
 | Queen | The autonomous governor responsible for local decisions. Census identifies her by home room name. |
 | Realm | The home room and remote rooms administered by one Queen. |
 | Colony | All Bees belonging to the Queen, including those traveling outside her Realm. |
-| Hive | The physical base, its infrastructure and architectural plan. Census currently inventories existing infrastructure and construction sites. |
+| Hive | The physical home base, its layout, buildings and defenses. |
+| Realm infrastructure | The Hive, the road network and the infrastructure serving remote operations under the Queen’s jurisdiction. |
 | Bee | An individual unit. |
 | Counselor | Specialized expertise shared by the governing intelligences. |
 
@@ -76,6 +77,32 @@ Logistics is a shared tool. The Queen uses `tools.logistics.js` to map supply ro
 A Queen can evacuate a remote immediately and report the encounter. The Empress decides whether it signals a wider threat. An imperial warning can change the Queen's risk estimate. The Queen retains authority over her season and local response.
 
 Each mining operation has one accountable Queen. Charge its workforce, travel, infrastructure, reservation and losses to its Queen. Flag conflicting assignments before aggregating reports. Keep a spawnless owned room visible to the Empress for recovery or settlement.
+
+## Territorial authority and the Imperial Survey
+
+The Empress sets the long-term direction of expansion. A Queen governs her assigned Realm and chooses when to develop, operate, suspend or maintain its mining operations. She can propose an opportunity or recommend relinquishing a room. The Empress resolves competing claims, assigns and reassigns rooms, and can reserve territory for imperial purposes or a future Hive.
+
+The Architect's jurisdiction follows the Queen's Realm. The Hive is the physical home base, including its diamond layout, production buildings and defenses. Roads connect that base to work sites across the Realm. The Architect is responsible for that network and remote infrastructure even when they lie outside the Hive. A road's location alone cannot prove who built it or who should maintain it.
+
+### From exploration to a decision
+
+| Activity | Responsibility | Timing |
+| --- | --- | --- |
+| Exploration | A Scout enters a room and observes it. Other friendly units can also supply vision. | Frequent, as exploration proceeds |
+| Cartography | The future imperial Cartographer records observations with their source and last sighting, separating geography from changing ownership, threats and structures. | On discovery and meaningful updates |
+| Imperial Survey | The Empress compares possible assignments, plans expansion and identifies where to invest in permanent connections. | Infrequent strategic reviews and consequential decisions |
+
+Knowing that an exit leads to a room tells us little about its contents. Treat local details as unknown until we have vision. After vision lapses, retain the date of any historical evidence and distinguish it from current conditions. A newly sighted room adds information. It grants no jurisdiction and triggers no automatic survey. A Scout can visit many rooms between surveys. Immediate danger still goes through security.
+
+### Before committing to roads
+
+Keep three questions separate. Which present or future Queen is best placed to serve the room over the long term? Who has been assigned responsibility today? Is that Queen actively exploiting it? A young Queen may have the shortest viable connection while a mature Queen is the only one currently ready to mine. Evaluate both, including the option of reserving the room or helping the younger Queen develop.
+
+Before investing in a permanent route, compare terrain, sustained hauling and maintenance costs, security, existing connections and potential Hive locations. Recheck the affected assignment against the latest survey and obtain fresh observations where gaps could change the decision. An individual road tile does not warrant an Empire-wide review.
+
+Established assignments should usually survive temporary inactivity, attacks and economic setbacks. Consider assistance first. Losing a Queen is a strong reason to revisit the affected territory. A rare broader review may reveal a better fit, but reassignment should require a durable benefit after accounting for reusable roads and containers, new construction, workforce transitions and disruption. A survey can conclude that nothing should change.
+
+**Implementation boundary.** These are design principles for future imperial strategy. The current Census infers operational responsibility from living remote assignments. Those assignments can disappear when the last Bee dies. Durable territorial records, the Cartographer, Imperial Surveys, investment approvals and handovers remain future work. Current scouting, remote mining, construction and spawn orders continue unchanged.
 
 ## What the Queen needs to know
 
@@ -656,7 +683,7 @@ The comparison assumes the measured trip pace continues. Body speed, traffic, ro
 
 ## 1B.5a — Hive infrastructure inventory
 
-The Architect indexes the Queen's physical home base in `hive.infrastructure`. The Census supplies home structures and sites. Logistics supplies the source connections. Remote infrastructure remains in `realm.remotes` and the Realm supply map. The controller and sources are landmarks outside the building count.
+The Architect indexes the Queen's physical home base in `hive.infrastructure`. The Census supplies home structures and sites. Logistics supplies the source connections. Section 1B.5a.1 covers the wider Realm inventory. The controller and sources are landmarks outside the building count.
 
 Run each expression separately in the Screeps console. Substitute your Queen's room name and a tile of interest.
 
@@ -675,3 +702,18 @@ global.bombus.census.queens.E24S3.hive.infrastructure.sources
 - `controller` records ID, level and location. Each entry in `sources` gives coordinates, adjacent container IDs and container site IDs. A shared container can appear under two sources but counts once in totals.
 
 The Scheduler measures `infrastructure` separately from the existing `architect` level-up action. The index uses the current tick's snapshot, adds no room searches and writes no persistent Memory. A skipped supply map or insufficient CPU can leave the index absent. Raw Census records remain available. Repair priorities, completion forecasts and new building decisions are outside this inventory.
+
+## 1B.5a.1 — Realm infrastructure
+
+The Architect uses the same scheduled inventory pass for the home room and each visible, uncontested, unowned room with an active remote assignment. The report describes infrastructure in the area of operations. It cannot establish ownership of a neutral road or distinguish a planned route from an unrelated stretch of road.
+
+```js
+global.bombus.census.queens.E24S3.realm.infrastructure.summary
+global.bombus.census.queens.E24S3.realm.infrastructure.roads
+global.bombus.census.queens.E24S3.realm.infrastructure.remotes
+```
+
+- `hive` references the existing `hive.infrastructure` home-room index. For compatibility the geographic index includes roads in the home room, including those outside the base layout.
+- `roads[roomName]` gives built and planned road segments throughout the Realm. It references each room's road group. Use that room's `byId` or `byTile` for locations. Adding these counts to room totals would double count roads.
+- `remotes[roomName]` provides `status`, `lastSeen` and `inventory`. Visible, eligible rooms have their own indexes using the same structure and site filters as the home room. An empty room has zero counts. An unseen, owned or disputed room has null inventory and null road counts. A missing last sighting is null. Scouted-only rooms stay outside this report.
+- `summary.built` and `summary.sites` count observed structures and construction sites. `roads` and `roadSites` are subsets. Check `complete` and `excludedRooms` before comparing totals. Completeness covers currently inferred assignments only. A drop in coverage or a change of assignments cannot establish destruction.
