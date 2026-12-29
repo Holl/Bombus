@@ -20,6 +20,7 @@ function inventory(snapshot, tick) {
     const cargoByRoom = {};
     const excludedRooms = {};
     const missingCargo = [];
+    const salvageIds = [];
 
     function observe(room, local) {
         const stock = {energy:balance()};
@@ -45,6 +46,7 @@ function inventory(snapshot, tick) {
         const live = Game.rooms[room.name];
         for (const [kind, category] of [[FIND_TOMBSTONES,'tombstone'], [FIND_RUINS,'ruin']]) {
             for (const object of live.find(kind)) {
+                salvageIds.push(object.id);
                 for (const key in object.store) record(key, category, object.store[key]);
             }
         }
@@ -75,7 +77,7 @@ function inventory(snapshot, tick) {
     }
     const spawn = {available:home.energyNow, capacity:home.energyMax,
         deficit:Math.max(0, home.energyMax - home.energyNow)};
-    return {tick, spawn, resources, rooms, cargoByRoom, excludedRooms, missingCargo,
+    return {tick, spawn, salvageIds, resources, rooms, cargoByRoom, excludedRooms, missingCargo,
         complete:!missingCargo.length && !Object.keys(excludedRooms).length};
 }
 

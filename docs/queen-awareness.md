@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. The sections on economic flows, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. The sections on staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -328,3 +328,33 @@ JSON.stringify(global.bombus.scheduler.tasks['E24S3/economist'])
 - `complete` is false when `excludedRooms` lists an unseen, owned or disputed route or `missingCargo` lists Bees without cargo readings. Totals then cover known observations only.
 
 A resource total measures physical stock. It says nothing about safe delivery, protected reserves or how much the Empress may spend. Moving stock between locations within one inventory creates no income. Loss of vision should never be booked as spending.
+
+## 1B.3b — Economic flows
+
+Each scheduled inventory gives the Economist a closing balance for the previous tick and an opening balance for this one. The report is read-only. It does not assign Bees, change spending, estimate safe surplus or commit energy to the Empress.
+
+Use your room name in the Screeps console. Request sections separately to keep the output short.
+
+```js
+global.bombus.census.queens.E24S3.flows.status
+JSON.stringify(global.bombus.census.queens.E24S3.flows.last)
+JSON.stringify(global.bombus.census.queens.E24S3.flows.trends[100])
+JSON.stringify(global.bombus.census.queens.E24S3.flows.trends[1500])
+```
+
+### Reading one interval
+
+The report's tick is the closing observation. `last.tick` is the action tick. Activity and the Economist share one read of each [room event log](https://docs.screeps.com/api/#Room.getEventLog). Last tick's Bee IDs, asset IDs and locations identify the participants even after movement or death.
+
+- `harvested` sums the Colony's harvest events at known Realm energy sources. `bySource` splits that figure by source ID. Mineral harvesting contributes no energy.
+- `internal` counts energy moved between tracked endpoints of one Queen. `delivered` and `withdrawn` are the Bee-to-store and store-to-Bee portions. `pickupEstimate` measures positive cargo change following an accepted pickup. Concurrent actions can distort that estimate. None adds income.
+- `imports` and `exports` count energy transfer events with endpoints assigned to different reporting Queens. They require both endpoints in the previous inventory. Traveling through another Realm keeps cargo with its Colony.
+- `spend` breaks down spawning, building, repairs, upgrading and tower attacks or healing. A new active spawn is charged its Bee's body cost once. Repairs and upgrades use energy spent. Building falls back to progress when the event lacks an energy cost, which can overstate boosted work. Tower attacks and heals use the standard action cost.
+- `operatingNet` equals harvested plus imports minus exports and spending. The Economist estimates ground decay by rounding up each opening energy pile divided by ENERGY_DECAY, following the [Screeps engine](https://github.com/screeps/engine/blob/master/src/processor/intents/energy/tick.js). Same-tick pickups and drops can affect the actual amount.
+- `net` subtracts `decayEstimate` from operating net. `stockChange` is the difference between inventory totals. `unexplained` equals stock change minus net. A negative difference alone cannot establish decay. Untracked transactions, link losses, decay estimation errors, passive regeneration and changes in Bee ownership can all affect the balance.
+
+### Coverage and trends
+
+A first reading or a gap starts a baseline. An incomplete inventory, changed room coverage or unavailable log suspends comparison. These cases have a null last interval and null trends. A skipped Economist task leaves no flows field. Consecutive readings are required, so sustained restricted or critical scheduling provides inventory snapshots only.
+
+The 100- and 1,500-tick windows report the actual number of consecutive samples and rates in energy per tick, including harvest by source. Quiet ticks count. Missing ticks never enter the average as zero. Both windows share a bounded runtime buffer per Queen. Trends restart after a gap, invalid interval or runtime reset. No flow history enters Memory.

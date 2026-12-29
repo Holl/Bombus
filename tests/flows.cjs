@@ -1,0 +1,151 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+process.env.NODE_PATH = require('node:path').resolve(__dirname, '..');
+require('node:module').Module._initPaths();
+const flows = require('counselor.flows');
+const activity = require('tools.activity');
+Object.assign(global, {ENERGY_DECAY:1000, EVENT_TRANSFER:12, EVENT_HARVEST:5, EVENT_BUILD:4, EVENT_REPAIR:7,
+    EVENT_UPGRADE_CONTROLLER:9, EVENT_ATTACK:1, EVENT_HEAL:6, STRUCTURE_CONTAINER:'container',
+    STRUCTURE_TOWER:'tower', TOWER_ENERGY_COST:10, BODYPART_COST:{work:100,move:50},
+    RESOURCE_ENERGY:'energy', OK:0});
+
+let a,b,logs,reads,start=0;
+function queen(name) {
+    Game.rooms[name] = {getEventLog(){reads++;return logs[name];}};
+    Game.creeps[name] = {id:name,store:{energy:0},harvest:()=>OK};
+    Game.spawns[name] = {};
+    return {name,realm:{home:{drops:[],sources:[{id:name+'src'}],assets:[
+        {id:name+'box',type:'container'}, {id:name+'tower',type:'tower',my:true}]}, remotes:{}},
+        hive:{spawns:[name]}, colony:{[name]:{room:name,energy:0,role:'worker'}},
+        inventory:{tick:Game.time,rooms:{[name]:{}},salvageIds:[name+'grave'],
+            resources:{energy:{total:1000}},complete:true}};
+}
+test.beforeEach(()=>{
+    start+=3000;
+    global.Game={time:start,rooms:{},spawns:{},creeps:{}};
+    logs={A:[],B:[]};
+    reads=0;
+    a=queen('A'); b=queen('B');
+});
+function advance(delta=0) {
+    Game.time++;
+    a.inventory.tick=b.inventory.tick=Game.time;
+    a.inventory.resources.energy.total+=delta;
+    return flows.observe(a);
+}
+function transfer(objectId,targetId,amount,resourceType='energy') {
+    return {objectId,event:EVENT_TRANSFER,data:{targetId,amount,resourceType}};
+}
+test('harvest, work, tower energy and unexplained changes reconcile, sharing Activity reads',()=>{
+    activity.act(Game.creeps.A,'harvest',{id:'Asrc'});
+    activity.finish({A:a});
+    assert.equal(flows.observe(a).status,'baseline');
+    logs.A=[
+        {objectId:'A',event:EVENT_HARVEST,data:{targetId:'Asrc',amount:10}},
+        {objectId:'A',event:EVENT_HARVEST,data:{targetId:'mineral',amount:20}},
+        {objectId:'invader',event:EVENT_HARVEST,data:{targetId:'Asrc',amount:10}},
+        {objectId:'A',event:EVENT_BUILD,data:{amount:4}},
+        {objectId:'A',event:EVENT_REPAIR,data:{amount:300,energySpent:3}},
+        {objectId:'A',event:EVENT_UPGRADE_CONTROLLER,data:{amount:10,energySpent:5}},
+        {objectId:'Atower',event:EVENT_ATTACK,data:{damage:600}},
+        {objectId:'Atower',event:EVENT_REPAIR,data:{energySpent:10}}];
+    const report=advance(-24);
+    activity.finish({A:a});
+    assert.equal(reads,1);
+    assert.equal(a.colony.A.activity.previous.evidence,'event');
+    assert.equal(report.last.tick,Game.time-1);
+    assert.deepEqual(report.last.bySource,{Asrc:10});
+    assert.deepEqual(report.last.spend,{spawn:0,build:4,repair:13,upgrade:5,defense:10});
+    assert.equal(report.last.net,-22);
+    assert.equal(report.last.stockChange,-24);
+    assert.equal(report.last.unexplained,-2);
+    assert.equal(report.trends[100].perTick.spent,32);
+});
+test('cargo, salvage and internal transfers do not create income',()=>{
+    a.colony.A.activity={method:'pickup',code:0};
+    flows.observe(a);
+    logs.A=[transfer('Abox','A',40),transfer('A','Atower',40),transfer('Agrave','A',8),
+        transfer('A','Atower',2,'H')];
+    Game.creeps.A.store.energy=7;
+    const {last}=advance();
+    assert.equal(last.pickupEstimate,7);
+    assert.equal(last.withdrawn,48);
+    assert.equal(last.delivered,40);
+    assert.equal(last.internal,88);
+    assert.equal(last.net,0);
+    assert.equal(last.unexplained,0);
+});
+test('cross-Queen delivery balances against the previous owner even after travel',()=>{
+    a.colony.A.room='B';
+    flows.observe(a); flows.observe(b);
+    logs.B=[transfer('A','Bbox',50)];
+    a.colony.A.room='A';
+    Game.time++;
+    a.inventory.tick=b.inventory.tick=Game.time;
+    b.inventory.resources.energy.total+=50;
+    a.inventory.resources.energy.total-=50;
+    const receiver=flows.observe(b).last;
+    const donor=flows.observe(a).last;
+    assert.equal(donor.exports,50);
+    assert.equal(receiver.imports,50);
+    assert.equal(donor.unexplained,0);
+    assert.equal(receiver.unexplained,0);
+    assert.equal(reads,2);
+});
+test('spawning charges a confirmed body once, even when the spawn stays busy',()=>{
+    flows.observe(a);
+    assert.equal(advance().last.spent,0);
+    Game.spawns.A.spawning={name:'new'};
+    Game.creeps.new={body:[{type:'work'},{type:'move'}]};
+    assert.equal(advance(-150).last.spend.spawn,150);
+    assert.equal(advance().last.spend.spawn,0);
+    assert.equal(advance().last.unexplained,0);
+});
+test('unseen stock, changed routes, unavailable evidence and skipped ticks break comparisons',()=>{
+    flows.observe(a);
+    a.inventory.complete=false;
+    assert.equal(advance(-600).last,null);
+    a.inventory.complete=true;
+    assert.equal(advance(600).status,'incomplete');
+    a.inventory.rooms.R={};
+    a.realm.remotes.R={observation:{drops:[],assets:[],sources:[{id:'remote'}]}};
+    Game.rooms.R={getEventLog(){return [{objectId:'A',event:EVENT_HARVEST,data:{amount:4,targetId:'remote'}}];}};
+    assert.equal(advance(90).status,'scopeChanged');
+    assert.equal(advance(4).last.bySource.remote,4);
+    Game.rooms.R.getEventLog=()=>{throw Error('no log');};
+    assert.deepEqual(advance().missingLogs,['R']);
+    Game.rooms.R.getEventLog=()=>[];
+    assert.equal(advance().trends[100].samples,1);
+    Game.time+=5;
+    assert.equal(advance(-400).status,'baseline');
+    assert.equal(advance().trends[1500].samples,1);
+});
+test('rolling windows expire old samples exactly and never count one tick twice',()=>{
+    flows.observe(a);
+    logs.A=[{objectId:'A',event:EVENT_HARVEST,data:{targetId:'Asrc',amount:6}}];
+    advance(100);
+    logs.A=[];
+    let report;
+    for(let i=0;i<100;i++) report=advance(1);
+    assert.equal(report.trends[100].perTick.stockChange,1);
+    assert.deepEqual(report.trends[100].perTick.bySource,{});
+    assert.equal(report.trends[1500].perTick.bySource.Asrc,6/101);
+    assert.equal(report.trends[1500].samples,101);
+    assert.equal(report.trends[1500].perTick.stockChange,200/101);
+    assert.equal(flows.observe(a),report);
+    for(let i=0;i<1400;i++) report=advance(1);
+    assert.equal(report.trends[1500].samples,1500);
+    assert.equal(report.trends[1500].perTick.stockChange,1);
+});
+
+test('decay uses opening energy per pile and exposes the remaining discrepancy',()=>{
+    a.realm.home.drops=[{energy:1097},{energy:1},{energy:0}];
+    flows.observe(a);
+    a.realm.home.drops=[];
+    const report=advance(-2);
+    assert.equal(report.last.decayEstimate,3);
+    assert.equal(report.last.operatingNet,0);
+    assert.equal(report.last.net,-3);
+    assert.equal(report.last.unexplained,1);
+    assert.equal(advance().trends[100].perTick.decayEstimate,1.5);
+});

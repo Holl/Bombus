@@ -1,3 +1,4 @@
+const events = require('tools.events');
 // One primary intent per Bee, resolved on the next tick. No Creep prototypes
 // or persistent Memory are modified. Only scalar observations survive a tick.
 const WINDOW = 100;
@@ -63,28 +64,7 @@ function eventType(method) {
     }
 }
 
-// Only parse logs for rooms where we actually need evidence, once per room.
-function eventsFor(roomName, logs) {
-    if (logs.has(roomName)) return logs.get(roomName);
-    const index = new Map();
-    logs.set(roomName, index);
-    const room = Game.rooms[roomName];
-    if (!room || !room.getEventLog) return index;
-    let events;
-    try {
-        events = room.getEventLog();
-    } catch (error) {
-        // Missing evidence should not discard observations for the rest of the Empire.
-        return index;
-    }
-    for (const event of events) {
-        if (!index.has(event.objectId)) index.set(event.objectId, []);
-        index.get(event.objectId).push(event);
-    }
-    return index;
-}
-
-function outcome(last, bee, logs) {
+function outcome(last, bee) {
     const action = last.action;
     if (action.type === 'travelling') {
         if (!bee.pos || !last.room || last.x === undefined) return 'unconfirmed';
@@ -100,12 +80,11 @@ function outcome(last, bee, logs) {
     if (!Game.rooms[last.room] || !Game.rooms[last.room].getEventLog) return 'unconfirmed';
     const kind = eventType(action.method);
     if (kind === undefined) return 'unconfirmed';
-    const index = eventsFor(last.room, logs);
     // Transfers are recorded in the direction resources flowed.
     const withdraw = action.method === 'withdraw';
     const actor = withdraw ? action.target : bee.id;
     const target = withdraw ? bee.id : action.target;
-    for (const event of index.get(actor) || []) {
+    for (const event of events.byActor(last.room, actor)) {
         if (event.event !== kind) continue;
         const data = event.data || {};
         if (data.targetId && data.targetId !== target) continue;
@@ -149,7 +128,6 @@ function finish(queens) {
     if (lastTick === Game.time && Object.values(queens).every(q => q.activity)) return;
     if (lastTick !== Game.time - 1) previous.clear();
     const next = new Map();
-    const logs = new Map();
     for (const name in queens) {
         const queen = queens[name];
         const recent = stats();
@@ -167,7 +145,7 @@ function finish(queens) {
             const last = state.last;
             let resolved = null;
             if (last) {
-                const evidence = outcome(last, bee, logs);
+                const evidence = outcome(last, bee);
                 resolved = {tick:last.action.tick, type:last.action.type, reason:last.action.reason, evidence};
                 if (evidence === 'stationary') {
                     resolved.type = 'waiting';

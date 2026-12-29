@@ -10,6 +10,7 @@ var creepCreator = require('counselor.beeSpawner');
 var db = require('tools.debug');
 const census = require('counselor.census');
 const scheduler = require('counselor.scheduler');
+const flows = require('counselor.flows');
 const economist = require('counselor.economist');
 const workforce = require('counselor.workforce');
 var common = require('tools.commonFunctions');
@@ -57,6 +58,7 @@ module.exports.observe = function(name, index) {
         if (index.queens[name] !== snapshot) return;
         scheduler.run('economist', name, () => db.guard(name + '/economist', () => {
             snapshot.inventory = economist.inventory(snapshot, index.tick);
+            snapshot.flows = flows.observe(snapshot);
         }));
         const ready = scheduler.run('workforce', name, () => db.guard(name + '/workforce', () => {
             snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
