@@ -9,6 +9,7 @@ var noTanks = 4;
 var creepCreator = require('counselor.beeSpawner');
 var db = require('tools.debug');
 const census = require('counselor.census');
+const workforce = require('counselor.workforce');
 var common = require('tools.commonFunctions');
 
 var runarchitect = require('counselor.architect');
@@ -45,7 +46,12 @@ module.exports = function(queenName){
 module.exports.defend = defenseFunction;
 
 // All Queens share the same inventory method, before orders and actions.
-module.exports.observe = census.queenCensus;
+module.exports.observe = function(name, index) {
+    const snapshot = census.queenCensus(name, index);
+    // An advisory failure must not disable the Queen's action pass.
+    db.guard(name + '/workforce', () => workforce.assessColony(snapshot.colony));
+    return snapshot;
+};
 
 function planSpawns(queenName, queenObj) {
     var phase = determineQueenPhase(queenName);

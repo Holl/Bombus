@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. The later sections on economic measurement, staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -139,3 +139,24 @@ Treat `global.bombus.census` as read-only. It is rebuilt each tick and may disap
 Earlier console expressions under `global.bombus.census.hives` now start at `global.bombus.census.queens`. Move home and remotes under `realm`, look up Bees in `colony`, and find spawn lists under `hive`. The previous `failedHives` list is now `failedQueens`.
 
 Existing game modules continue to use `Memory.census.queenObject` for mutable queues and strategy. The previous record of a Queen whose inventory fails stays in `Memory.census.deferred` until recovery. Other Queens continue their actions. No Memory reset is needed.
+
+## 1B.2a — Physical assessment
+
+The Workforce Counselor reads each Colony member's native body, hits, boosts and spawning status during Queen observation. Screeps remains the source of truth. The derived profile lives in the current Census and a disposable runtime cache keyed by creep ID. No profile is written to Memory. See the [Screeps Creep API](https://docs.screeps.com/api/#Creep.body) and [game constants](https://docs.screeps.com/api/#Constants).
+
+To inspect one Bee, replace W10N10 and BeeName with names from the current Census.
+
+```js
+Object.keys(global.bombus.census.queens.W10N10.colony)
+global.bombus.census.queens.W10N10.colony["BeeName"].physical
+Game.creeps["BeeName"].body
+```
+
+- `design.parts`, `design.cost` and `design.spawnTicks` describe the original body, its base energy cost and nominal spawn time. Boost expense and spawn effects are excluded.
+- `hits`, `hitsMax`, `activeParts`, `disabled`, `boosted` and `spawning` describe body condition. Part counts are grouped by type. A missing type counts as zero. A damaged part works until its hits reach zero.
+- `capabilities` gives boost-adjusted potential by action. Harvest measures energy per tick. Carry is total cargo capacity. Build and upgrade measure progress per tick. Repair, dismantle, attack and healing measure hits per tick. Fatigue recovery measures fatigue removed per tick. Claim counts usable CLAIM parts. Values precede rounding, target limits, travel and resource constraints. Mutually exclusive actions cannot be added together.
+- Spawning Bees contribute zero usable power. Without working CARRY parts, a Bee can still harvest but cannot spend energy to build, repair or upgrade. A missing body yields a null assessment.
+
+The cache checks part hits and boosts, total hits and spawning state on each assessment. Unchanged profiles are reused. Entries age out as the two tick maps rotate. A runtime reset simply triggers reconstruction. A Counselor error is isolated from the Queen's normal actions.
+
+A Bee ordinarily retains its birth specialization. Exceptional temporary duty remains a future option. Assessment never orders work, changes roles or evaluates reassignment candidates.
