@@ -294,6 +294,7 @@ test('a contact activates sustain forecasts and peace clears them on the next ti
     Game.spawns.home={room,spawning:{remainingTime:5}};
     main.loop();
     assert.equal(global.bombus.scheduler.tasks['A/sustain'].status,'ran');
+    assert.equal(global.bombus.census.queens.A.security.survival.tick,922);
     const result=global.bombus.census.queens.A.security.sustain.hive.visitor;
     assert.equal(result.supported.outcome,'holding');
     assert.equal(result.supported.remaining,100);
@@ -302,4 +303,5 @@ test('a contact activates sustain forecasts and peace clears them on the next ti
     main.loop();
     assert.equal(global.bombus.scheduler.tasks['A/sustain'],undefined);
     assert.equal(global.bombus.census.queens.A.security.sustain,undefined);
+    assert.equal(global.bombus.census.queens.A.security.survival,undefined);
 });

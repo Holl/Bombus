@@ -63,6 +63,7 @@ const security = require('queen.security');
 const defense = require('queen.defense');
 const readiness = require('queen.readiness');
 const sustain = require('queen.sustain');
+const survival = require('queen.survival');
 const exposure = require('queen.exposure');
 module.exports.defend = security.defend;
 
@@ -125,6 +126,9 @@ module.exports.observe = function(name, index) {
             scheduler.run('sustain', name, () => db.guard(name + '/sustain', () => {
                 snapshot.security.sustain = sustain.assess(snapshot);
             }), {ready:!!snapshot.security.readiness});
+            scheduler.run('survival', name, () => db.guard(name + '/survival', () => {
+                snapshot.security.survival = survival.assess(snapshot);
+            }), {ready:!!(snapshot.security.exposure && snapshot.security.sustain)});
         }
         scheduler.run('maintenance', name, () => db.guard(name + '/maintenance', () => {
             snapshot.realm.maintenance = runarchitect.maintenance(snapshot.realm.infrastructure);
