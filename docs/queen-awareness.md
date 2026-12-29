@@ -2,7 +2,7 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. The sections on staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. The sections on staffing, seasonal decisions and commitments describe planned work. Existing staffing and seasonal policies remain active.
 
 ## Bombus vocabulary
 
@@ -400,3 +400,39 @@ The scenario assumes the observed Realm harvest can reach the Hive and current p
 ### Unscheduled Hive work
 
 `hiveWork` estimates remaining construction energy at standard efficiency and ordinary repair costs rounded up per structure using [REPAIR_COST](https://docs.screeps.com/api/#Constants). It lists sites with missing progress data and counts damaged fortifications separately because their target strength is undecided. Tower refill is a transfer need. Controller downgrade time is a deadline in ticks. Neither is a scheduled energy bill. Backlog costs stay separate because the observed spending rate already includes ongoing work.
+
+## 1B.3d — Protected reserves
+
+The reserve is the energy a Queen aims to retain for a new emergency after paying planned bills. This advisory report leaves actual spending, seasons and imperial commitments unchanged. The existing Starter spawn check and reserve use the same level-one body recipe. Each Queen receives a fresh report when her forecast succeeds and the Scheduler admits the reserve calculation. A skipped task leaves no report. No reserve is written to Memory.
+
+Use the Queen's room name in these console expressions.
+
+```js
+global.bombus.census.queens.E24S3.reserve
+JSON.stringify(global.bombus.census.queens.E24S3.reserve.supply)
+JSON.stringify(global.bombus.census.queens.E24S3.reserve.windows[100])
+JSON.stringify(global.bombus.scheduler.tasks['E24S3/reserve'])
+```
+
+### How much to protect
+
+Keep the cost of one independent Starter. Add specialist coverage according to the following initial recovery scenarios. All figures come from level-one recipes and game body part costs.
+
+| Observed local supply | Additional protection |
+| --- | --- |
+| Two or more producing sources | No extra specialists unless storage distribution depends on one Drone or has none |
+| One producing source | The most expensive single specialist in the local chain |
+| No producing source, incomplete forecast inputs or fewer than 100 consecutive flow samples | A Harvester and Worker, or a Harvester, Collector and Drone with storage |
+
+With storage, fewer than two capable Drones sets a minimum of one Drone's cost for specialist coverage. This uses the larger requirement so a Drone already covered by the scenario is counted once. The target is a contingency estimate. It can exceed the spawn pool because recovery may involve several sequential starts.
+
+A capable source has a local Harvester with working harvest power and a local Worker or Collector with working movement and carrying capacity. A Collector serving storage also requires a mobile Drone. Spawning Bees are excluded. A producing route also needs positive measured harvest from that source in the last 100 consecutive observations. This establishes recent activity only. It does not prove continuous throughput or delivery. Remote mining never substitutes for a local recovery route.
+
+### Is the reserve funded?
+
+- `ready` is current spawn and extension energy. `starterGap` measures the immediate refill needed for one Starter. `blocked` flags missing active spawn capacity. `busy` flags occupied spawns. Hostiles raise a separate warning.
+- `movable` includes storage served by a capable local Drone and source-adjacent containers served by a capable local hauling route. Each container counts once. No pathfinding is performed. Haul times, obstacles and subsequent Bee losses can prevent delivery.
+- `eligible` adds ready and movable energy. `covered` caps this figure at the target. `shortfall` is the remaining gap. `excludedStored` includes terminal energy and home stores without a known route. Remote stock, drops, salvage, cargo and dedicated structures are outside the funding pool.
+- Each cumulative window shows the reserve plus replacement bills and the gap assuming no income or other spending. `projectedShortfall` instead uses the existing forecast balance adjusted for excluded stores. It is null when projections are unavailable. `firstDeadlineBelowTargetIn` checks each available deadline balance, including dips between windows. A null value can also mean the projection is still warming up.
+
+Funding above the target alone does not establish surplus. Check forecast coverage, local risks and delivery timing before considering any future offer.

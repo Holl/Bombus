@@ -10,6 +10,7 @@ var creepCreator = require('counselor.beeSpawner');
 var db = require('tools.debug');
 const census = require('counselor.census');
 const scheduler = require('counselor.scheduler');
+const reserves = require('counselor.reserves');
 const economics = require('counselor.forecast');
 const flows = require('counselor.flows');
 const economist = require('counselor.economist');
@@ -67,9 +68,12 @@ module.exports.observe = function(name, index) {
         const lifecycleReady = scheduler.run('lifecycle', name, () => db.guard(name + '/lifecycle', () => {
             snapshot.lifecycle = workforce.forecastLifecycle(snapshot);
         }), {ready});
-        scheduler.run('forecast', name, () => db.guard(name + '/forecast', () => {
+        const forecastReady = scheduler.run('forecast', name, () => db.guard(name + '/forecast', () => {
             snapshot.forecast = economics.forecast(snapshot);
         }), {ready:economicReady && lifecycleReady});
+        scheduler.run('reserve', name, () => db.guard(name + '/reserve', () => {
+            snapshot.reserve = reserves.assess(snapshot);
+        }), {ready:forecastReady});
     });
     return snapshot;
 };
@@ -86,8 +90,8 @@ function planSpawns(queenName, queenObj) {
     queenObj.recovering = !(supplied && (!queenObj.storage || bees.drone)) &&
         !(stocked && bees.drone);
     if (queenObj.recovering && !bees.starter) {
-        // Reserve 200 energy for a self-sufficient starter, even with idle specialists.
-        if (inactiveSpawns.length && queenObj.energyNow >= 200) {
+        // Save enough energy for a self-sufficient starter, even with idle specialists.
+        if (inactiveSpawns.length && queenObj.energyNow >= creepCreator.minimumCost('starter')) {
             creepCreator(inactiveSpawns[0], 'starter', 1, queenName);
         }
         return;

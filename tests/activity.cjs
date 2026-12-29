@@ -7,6 +7,7 @@ const activity = require('tools.activity');
 const helpers = require('tools.beeFunctions');
 const main = require('main');
 Object.assign(global, {
+    MOVE:'move', WORK:'work', CARRY:'carry', BODYPART_COST:{move:50,work:100,carry:50},
     OK:0, ERR_NOT_IN_RANGE:-9, ERR_TIRED:-11, ERR_NO_PATH:-2, ERR_INVALID_TARGET:-7,
     ERR_NOT_ENOUGH_RESOURCES:-6, ERR_FULL:-8, RESOURCE_ENERGY:'energy', EVENT_HARVEST:5,
     EVENT_TRANSFER:12, EVENT_UPGRADE_CONTROLLER:9, EVENT_REPAIR:7,
@@ -23,7 +24,7 @@ function makeBee(id) {
 test.beforeEach(()=>{
     events=[];
     reads=0;
-    room={name:'A',controller:{my:true,level:1},find:()=>[],getEventLog(){reads++;return events;}};
+    room={name:'A',energyAvailable:300,energyCapacityAvailable:300,controller:{my:true,level:1},find:()=>[],getEventLog(){reads++;return events;}};
     bee=makeBee('one');
     global.Memory={};
     global.Game={time:100,rooms:{A:room},creeps:{one:bee},spawns:{},flags:{},gcl:{level:1},

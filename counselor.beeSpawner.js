@@ -15,6 +15,11 @@ module.exports = function(spawnName, roleName, creepLevel, queenName, metaData){
     return result === OK;
 };
 
+// Recovery planning and the emergency spawn gate use the actual body recipes.
+module.exports.minimumCost = function(role) {
+    return getBody(role, 1).reduce((sum, part) => sum + BODYPART_COST[part], 0);
+};
+
 function getBody(role, level){
     switch (role){
         case "starter": return getBody_Starter(level);

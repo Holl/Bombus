@@ -9,6 +9,7 @@ const main = require('main');
 let used;
 test.beforeEach(() => {
     used = 0;
+    Object.assign(global,{MOVE:'move',CARRY:'carry',WORK:'work',BODYPART_COST:{move:50,work:100,carry:50}});
     global.Memory = {};
     global.Game = {
         time:100, cpu:{limit:100,tickLimit:500,bucket:8000,getUsed:()=>used},
@@ -179,12 +180,16 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     main.loop();
     assert.equal(global.bombus.census.queens.A.lifecycle.tick,100);
     assert.equal(global.bombus.census.queens.A.forecast.tick,100);
+    assert.equal(global.bombus.census.queens.A.reserve.tick,100);
+    assert.equal(global.bombus.scheduler.tasks['A/reserve'].status,'ran');
     assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'ran');
     Game.time++;
     used=102;
     main.loop();
     assert.equal(global.bombus.census.queens.A.lifecycle,undefined);
     assert.equal(global.bombus.census.queens.A.forecast,undefined);
+    assert.equal(global.bombus.census.queens.A.reserve,undefined);
+    assert.equal(global.bombus.scheduler.tasks['A/reserve'].status,'dependency');
     assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'dependency');
     assert.equal(global.bombus.scheduler.tasks['A/workforce'].status,'budget');
     assert.equal(global.bombus.scheduler.tasks['A/lifecycle'].age,1);
@@ -199,6 +204,8 @@ test('live loop resumes deferred analysis after a budget spike without replaying
     main.loop();
     assert.equal(global.bombus.census.queens.A.lifecycle.tick,103);
     assert.equal(global.bombus.census.queens.A.forecast.tick,103);
+    assert.equal(global.bombus.census.queens.A.reserve.tick,103);
+    assert.equal(Object.hasOwn(Memory.census.queenObject.A,'reserve'),false);
     assert.equal(JSON.stringify(Memory).includes('forecast'),false);
     assert.equal(global.bombus.scheduler.tasks.empress.status,'ran');
     assert.equal(global.bombus.scheduler.systems.workforce.calls,1);
