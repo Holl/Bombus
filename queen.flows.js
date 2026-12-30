@@ -9,11 +9,14 @@ function frame(tick) {
 
 function capture(queen) {
     const inv = queen.inventory;
+    const home = inv.rooms[queen.name].energy;
+    // Physical home stock. The reserve assessment separately checks access.
+    const homeStock = inv.spawn.available + home.storage + home.container;
     const rooms = Object.keys(inv.rooms).sort();
     const logs = new Set(rooms);
     const sources = new Set();
     const actors = new Map();
-    const miners = new Set();
+    const miners = new Set(), accelerated = new Set();
     const spawns = new Map();
     const pickups = [];
     let decayEstimate = 0;
@@ -35,6 +38,7 @@ function capture(queen) {
         const bee = Game.creeps[name];
         if (!bee || !bee.id) continue;
         actors.set(bee.id, 'bee');
+        if (member.accelerated) accelerated.add(bee.id);
         if (member.role === 'harvester' || member.role === 'remoteHarvester') miners.add(bee.id);
         if (member.room) logs.add(member.room);
         const action = member.activity;
@@ -46,14 +50,14 @@ function capture(queen) {
         const spawn = Game.spawns[name];
         if (spawn) spawns.set(name, spawn.spawning && spawn.spawning.name);
     }
-    return {home:queen.name, total:inv.resources.energy.total, complete:inv.complete, scope:rooms.join(','),
-        logs, sources, actors, miners, spawns, pickups, decayEstimate};
+    return {home:queen.name, homeStock, total:inv.resources.energy.total, complete:inv.complete, scope:rooms.join(','),
+        logs, sources, actors, miners, accelerated, spawns, pickups, decayEstimate};
 }
 
 function measure(old, now) {
     const spend = {spawn:0, build:0, repair:0, upgrade:0, defense:0};
     const flow = {tick:prior.tick, harvested:0, bySource:{}, minedBySource:{}, imports:0, exports:0,
-        internal:0, delivered:0, homeDelivered:0, withdrawn:0, pickupEstimate:0, spend, missingLogs:[]};
+        acceleratedSpent:0, internal:0, delivered:0, homeDelivered:0, withdrawn:0, pickupEstimate:0, spend, missingLogs:[]};
     for (const room of old.logs) {
         const log = events.read(room);
         if (!log) {
@@ -88,7 +92,10 @@ function measure(old, now) {
                     // Standard progress is one per energy. Boosts can distort this estimate.
                     spend.build += Number.isFinite(data.energySpent) ? energy : amount;
                 } else if (event === EVENT_REPAIR) spend.repair += energy;
-                else if (event === EVENT_UPGRADE_CONTROLLER) spend.upgrade += energy;
+                else if (event === EVENT_UPGRADE_CONTROLLER) {
+                    spend.upgrade += energy;
+                    if (old.accelerated.has(objectId)) flow.acceleratedSpent += energy;
+                }
             } else if (actor === STRUCTURE_TOWER) {
                 if (event === EVENT_REPAIR) spend.repair += energy;
                 if (event === EVENT_ATTACK || event === EVENT_HEAL) spend.defense += TOWER_ENERGY_COST;
@@ -116,14 +123,15 @@ function measure(old, now) {
     flow.decayEstimate = old.decayEstimate;
     flow.net = flow.operatingNet - flow.decayEstimate;
     flow.stockChange = now.total - old.total;
+    flow.homeStockChange = now.homeStock - old.homeStock;
     flow.unexplained = flow.stockChange - flow.net;
     return flow;
 }
 
 // Update both rolling windows in constant time, sharing the same sample ring.
 const windows = [100, 1500];
-const keys = ['harvested','imports','exports','spent','spawnSpent','operatingNet','decayEstimate','net','stockChange','unexplained',
-    'delivered','homeDelivered','withdrawn','pickupEstimate'];
+const keys = ['harvested','imports','exports','spent','spawnSpent','acceleratedSpent','operatingNet','decayEstimate','net','stockChange','unexplained',
+    'homeStockChange','delivered','homeDelivered','withdrawn','pickupEstimate'];
 function trends(history, tick, flow) {
     const slot = tick % windows[1];
     const sample = {tick};

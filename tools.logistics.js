@@ -110,7 +110,8 @@ function mapSupply(snapshot, tick) {
         if (!miner && !['worker','remoteWorker','collector','drone'].includes(role)) continue;
         const room = remote ? bee.remoteRoom : home.name;
         if (!miner) {
-            const toStorage = role === 'collector' && sinks.storageFree !== 0 && sinks.storage;
+            const inbound = role === 'collector' || (role === 'worker' && !bee.deliveryTarget);
+            const toStorage = inbound && sinks.storageFree !== 0 && sinks.storage;
             map.carriers[name] = {role, room:bee.room, energy:bee.energy, spawning:bee.spawning,
                 from:role === 'drone' ? sinks.storage : bee.source,
                 destination:toStorage || 'refill', deliveryTarget:bee.deliveryTarget || null};

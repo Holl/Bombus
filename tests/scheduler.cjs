@@ -9,7 +9,7 @@ const main = require('main');
 let used;
 test.beforeEach(() => {
     used = 0;
-    Object.assign(global,{MOVE:'move',CARRY:'carry',WORK:'work',BODYPART_COST:{move:50,work:100,carry:50}});
+    Object.assign(global,{CREEP_SPAWN_TIME:3,MOVE:'move',CARRY:'carry',WORK:'work',BODYPART_COST:{move:50,work:100,carry:50}});
     global.Memory = {};
     global.Game = {
         time:100, cpu:{limit:100,tickLimit:500,bucket:8000,getUsed:()=>used},
@@ -174,6 +174,12 @@ test('critical bucket and budget exhaustion preserve defense, spawn and Bee exec
     assert.equal(r.tasks['A/logistics'].status,'budget');
     assert.equal(r.tasks['A/infrastructure'].status,'dependency');
     assert.equal(r.tasks['A/maintenance'].status,'dependency');
+    assert.equal(r.tasks['A/independence'].status,'dependency');
+    assert.equal(global.bombus.census.queens.A.independence,undefined);
+    assert.equal(r.tasks['A/economicHealth'].status,'dependency');
+    assert.equal(global.bombus.census.queens.A.economicHealth,undefined);
+    assert.equal(r.tasks['A/resilience'].status,'dependency');
+    assert.equal(global.bombus.census.queens.A.resilience,undefined);
     assert.equal(r.tasks['A/construction'].status,'dependency');
     assert.equal(r.tasks['A/availability'].status,'dependency');
     assert.equal(r.tasks['A/investments'].status,'dependency');
@@ -200,70 +206,43 @@ test('live loop resumes deferred analysis after a budget spike without replaying
         controller:{my:true,level:1},find:()=>[]};
     Game.spawns.home={room,spawning:{remainingTime:5}};
     main.loop();
-    assert.equal(global.bombus.census.queens.A.lifecycle.tick,100);
-    assert.equal(global.bombus.census.queens.A.forecast.tick,100);
-    assert.equal(global.bombus.census.queens.A.logistics.tick,100);
-    assert.equal(global.bombus.scheduler.systems.logistics.calls,1);
-    assert.equal(global.bombus.scheduler.systems.infrastructure.calls,1);
-    assert.equal(global.bombus.census.queens.A.security.defense.tick,100);
-    assert.equal(global.bombus.census.queens.A.security.readiness.tick,100);
-    assert.equal(global.bombus.scheduler.tasks['A/sustain'],undefined);
-    assert.equal(global.bombus.census.queens.A.security.exposure.tick,100);
-    assert.equal(global.bombus.scheduler.systems.maintenance.calls,1);
-    assert.equal(global.bombus.scheduler.systems.construction.calls,1);
-    assert.equal(global.bombus.scheduler.systems.availability.calls,1);
-    assert.equal(global.bombus.census.queens.A.realm.availability.tick,100);
-    assert.equal(global.bombus.scheduler.tasks['A/investments'].status,'ran');
-    assert.equal(global.bombus.census.queens.A.investments.tick,100);
-    assert.equal(global.bombus.census.queens.A.realm.construction.hive.status,'idle');
-    assert.equal(global.bombus.census.queens.A.realm.maintenance.tick,100);
-    assert.equal(global.bombus.census.queens.A.hive.infrastructure.tick,100);
-    assert.equal(global.bombus.census.queens.A.logistics.performance.tick,100);
-    assert.equal(global.bombus.scheduler.tasks['A/routes'].status,'ran');
-    assert.equal(global.bombus.scheduler.tasks['A/transport'].status,'ran');
-    assert.equal(global.bombus.census.queens.A.logistics.transport.tick,100);
-    assert.equal(global.bombus.scheduler.tasks['A/diagnosis'].status,'ran');
-    assert.equal(global.bombus.census.queens.A.logistics.diagnosis.tick,100);
-    assert.equal(global.bombus.scheduler.tasks['A/staffing'].status,'ran');
-    assert.equal(global.bombus.census.queens.A.staffing.tick,100);
-    assert.equal(global.bombus.census.queens.A.reserve.tick,100);
-    assert.equal(global.bombus.census.treasury.tick,100);
-    assert.equal(global.bombus.census.queens.A.contribution.offer,0);
-    assert.equal(Memory.bombusCommitments,undefined);
-    assert.equal(global.bombus.scheduler.tasks['A/reserve'].status,'ran');
-    assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'ran');
+    const snapshot = () => global.bombus.census.queens.A;
+    const task = name => global.bombus.scheduler.tasks['A/'+name].status;
+    assert.equal(snapshot().lifecycle.tick,100);
+    assert.equal(snapshot().assessment.judgments.threatSeverity,'clear');
+    assert.equal(snapshot().contribution.offer,0);
+
+    // No CPU for analysis. The previous review must not authorize work.
     Game.time++;
     used=102;
     main.loop();
-    assert.equal(global.bombus.census.queens.A.lifecycle,undefined);
-    assert.equal(global.bombus.census.queens.A.forecast,undefined);
-    assert.equal(global.bombus.census.queens.A.logistics,undefined);
-    assert.equal(global.bombus.census.queens.A.reserve,undefined);
+    assert.equal(task('workforce'),'budget');
+    assert.equal(task('deliberation'),'dependency');
+    for (const key of ['lifecycle','forecast','reserve','assessment','protections','deliberation']) {
+        assert.equal(snapshot()[key],undefined,key);
+    }
     assert.equal(global.bombus.census.treasury,undefined);
-    assert.equal(global.bombus.scheduler.tasks['A/reserve'].status,'dependency');
-    assert.equal(global.bombus.scheduler.tasks['A/forecast'].status,'dependency');
-    assert.equal(global.bombus.scheduler.tasks['A/workforce'].status,'budget');
-    assert.equal(global.bombus.scheduler.tasks['A/lifecycle'].age,1);
-    assert.equal(global.bombus.scheduler.tasks['A/staffing'].status,'dependency');
-    assert.equal(global.bombus.census.queens.A.staffing,undefined);
+
+    // CPU recovered, but the lifecycle report is still between reviews.
     Game.time++;
     used=1;
     main.loop();
-    assert.ok(global.bombus.census.queens.A.composition);
-    assert.equal(global.bombus.scheduler.tasks['A/lifecycle'].status,'notDue');
+    assert.ok(snapshot().composition);
+    assert.equal(task('lifecycle'),'notDue');
+    assert.equal(snapshot().economicHealth,undefined);
     assert.deepEqual(global.bombus.census.treasury.missing,['A']);
-    assert.equal(global.bombus.census.queens.A.investments,undefined);
-    assert.equal(global.bombus.scheduler.tasks.empress.status,'notDue');
+
     Game.time++;
     Game.cpu.bucket=10000;
     main.loop();
-    assert.equal(global.bombus.census.queens.A.lifecycle.tick,103);
-    assert.equal(global.bombus.census.queens.A.forecast.tick,103);
-    assert.equal(global.bombus.census.queens.A.reserve.tick,103);
-    assert.equal(Object.hasOwn(Memory.census.queenObject.A,'reserve'),false);
-    assert.equal(JSON.stringify(Memory).includes('forecast'),false);
-    assert.equal(global.bombus.scheduler.tasks.empress.status,'ran');
-    assert.equal(global.bombus.scheduler.systems.workforce.calls,1);
+    const q=snapshot();
+    for (const key of ['lifecycle','forecast','reserve','assessment','protections','deliberation']) {
+        assert.equal(q[key].tick,Game.time,key);
+    }
+    assert.equal(q.deliberation.reign,Memory.bombusGovernance.queens.A.reign);
+    assert.equal(q.deliberation.items.length,q.priorityCandidates.items.length);
+    assert.ok(q.deliberation.competition.length);
+    assert.doesNotMatch(JSON.stringify(Memory),/"(deliberation|protections|contention|forecast|assessment)":/);
 });
 
 test('a failed census still publishes profiling without running dependent work',()=>{
@@ -295,6 +274,13 @@ test('a contact activates sustain forecasts and peace clears them on the next ti
     main.loop();
     assert.equal(global.bombus.scheduler.tasks['A/sustain'].status,'ran');
     assert.equal(global.bombus.census.queens.A.security.survival.tick,922);
+    assert.equal(global.bombus.census.queens.A.threatSeverity.status,'watch');
+    assert.equal(global.bombus.census.queens.A.assessment.judgments.threatSeverity,'watch');
+    const guard=global.bombus.census.queens.A.protections.findings.security.details.rooms.A;
+    assert.equal(guard.threat,'watch');
+    assert.equal(guard.protectResponse,false);
+    assert.equal(guard.reviewFire,false);
+    assert.match(global.bombus.protections('A'),/A · Threat watch/);
     const result=global.bombus.census.queens.A.security.sustain.hive.visitor;
     assert.equal(result.supported.outcome,'holding');
     assert.equal(result.supported.remaining,100);
@@ -304,4 +290,73 @@ test('a contact activates sustain forecasts and peace clears them on the next ti
     assert.equal(global.bombus.scheduler.tasks['A/sustain'],undefined);
     assert.equal(global.bombus.census.queens.A.security.sustain,undefined);
     assert.equal(global.bombus.census.queens.A.security.survival,undefined);
+    assert.equal(global.bombus.census.queens.A.threatSeverity.status,'clear');
+});
+
+test('season reviews respect CPU cadence, but an emergency interrupts a pending transition',()=>{
+    const queen=require('queen');
+    const legacy={phase:'summer'};
+    const snapshot={name:'A',realm:{construction:{tick:100,complete:true,hive:{status:'idle'},remotes:{}}},
+        assessment:{tick:100,complete:true,judgments:{threatSeverity:'clear',economicHealth:'surplus'}},
+        independence:{tick:100,status:'independent',complete:true,reasons:[],supply:{economy:'centralized'}}};
+    const run=()=>queen.assessSeason(snapshot,Game.time,legacy);
+    assert.equal(tick(run).tasks['A/season'].interval,25);
+    assert.equal(legacy.season.current,'fall');
+    assert.equal(snapshot.season.differs,true);
+    assert.equal(tick(run).tasks['A/season'].status,'notDue');
+    assert.equal(snapshot.season.tick,100);
+    legacy.season.proposed='winter';
+    legacy.season.proposedSince=101;
+    snapshot.threatSeverity={tick:102,status:'critical'};
+    delete snapshot.independence;
+    const task=tick(run).tasks['A/season'];
+    assert.equal(task.urgent,true);
+    assert.equal(task.status,'ran');
+    assert.equal(snapshot.season.current,'winter');
+    assert.equal(legacy.phase,'summer');
+    assert.equal(snapshot.season.legacyPhase,'summer');
+    assert.equal(snapshot.season.previous,'fall');
+    assert.equal(snapshot.season.enteredBecause,'criticalThreat');
+    assert.equal(snapshot.season.since,102);
+});
+
+test('seasons survive the rebuilt Census and a budget skip without controlling legacy phase',()=>{
+    Object.assign(global,{FIND_HOSTILE_CREEPS:1,FIND_MY_STRUCTURES:2,FIND_SOURCES:3,
+        FIND_STRUCTURES:4,FIND_DROPPED_RESOURCES:5,FIND_CONSTRUCTION_SITES:6});
+    Game.time=1600;
+    const room=Game.rooms.A={name:'A',energyAvailable:0,energyCapacityAvailable:300,
+        controller:{my:true,level:1,ticksToDowngrade:5000},find:()=>[]};
+    Game.spawns.home={room,spawning:{remainingTime:5}};
+    Memory.census={queenObject:{A:{season:{current:'fall',since:123,established:true,tick:1400}}}};
+    main.loop();
+    const first=Memory.census.queenObject.A;
+    assert.equal(first.season.current,'fall');
+    assert.equal(first.season.since,123);
+    assert.equal(first.phase,'spring');
+    assert.equal(global.bombus.census.queens.A.season.differs,true);
+    used=101;
+    Game.time++;
+    main.loop();
+    const second=Memory.census.queenObject.A;
+    assert.notEqual(second,first);
+    assert.equal(second.season.current,'fall');
+    assert.equal(second.season.tick,1600);
+    assert.equal(global.bombus.census.queens.A.season.since,123);
+    assert.equal(second.phase,'spring');
+});
+
+test('a low CPU bucket slows the season cadence and budget limits still apply to emergencies',()=>{
+    const queen=require('queen');
+    // A falling bucket can trigger an extra level of conservation.
+    for (const [bucket,interval] of [[0,100],[3000,100],[6000,50],[10000,25]]) {
+        const r=tick(()=>{scheduler.run('season','A',()=>true);},bucket);
+        assert.equal(r.tasks['A/season'].interval,interval);
+    }
+    const legacy={phase:'spring'};
+    const r=tick(()=>{
+        used=100;
+        queen.assessSeason({name:'B',threatSeverity:{tick:Game.time,status:'critical'}},Game.time,legacy);
+    },0);
+    assert.equal(r.tasks['B/season'].status,'budget');
+    assert.equal(legacy.season,undefined);
 });

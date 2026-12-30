@@ -4,10 +4,17 @@ const HORIZON = 1500;
 function funding(snapshot) {
     const {contribution, realm} = snapshot;
     const {construction, maintenance} = realm;
-    // The contribution ledger already protects home construction, repairs,
-    // replacement costs, tower refills, reserves and outstanding pledges.
+    // Remote improvements compete with imperial projects. Only immediate
+    // losses and essential infrastructure repairs take precedence.
     const remoteWork = construction.summary.remaining - construction.hive.remaining;
     const remoteRepairs = maintenance.summary.repairEnergy - maintenance.hive.repairEnergy;
+    let essentialRemote = 0;
+    for (const item of Object.values(maintenance.byId || {})) {
+        if (item.room === realm.home.name || item.fortification) continue;
+        if (item.reason === 'imminentDecay' || (item.essential && ['urgent','soon'].includes(item.priority))) {
+            essentialRemote += item.repairEnergy;
+        }
+    }
     const survival = maintenance.summary.rampartSurvivalEnergy;
     const holds = contribution.reasons.slice();
     if (!construction.complete) holds.push('incompleteConstruction');
@@ -15,12 +22,14 @@ function funding(snapshot) {
     const known = !holds.some(reason => ['invalidLedger','incompleteEvidence',
         'incompleteConstruction','incompleteMaintenance','awaitingAssessment'].includes(reason)) &&
         [contribution.available, remoteWork, remoteRepairs, survival].every(n => Number.isSafeInteger(n) && n >= 0);
-    const margin = known ? contribution.available - remoteWork - remoteRepairs - survival : null;
+    const essentialMargin = known ? contribution.available - essentialRemote - survival : null;
+    const margin = known ? contribution.available - remoteWork - remoteRepairs - survival -
+        (contribution.optionalWork || 0) : null;
     return {eligible:contribution.eligible, protectedReserve:contribution.reserve,
-        homeObligations:contribution.local, committed:contribution.committed,
+        homeObligations:contribution.local, optionalWork:contribution.optionalWork || 0, committed:contribution.committed,
         incomeAfterMaintenance:contribution.incomeAfterMaintenance,
         uncommitted:known ? contribution.available : null, remoteWork, remoteRepairs,
-        rampartSurvival:survival, margin, holds};
+        rampartSurvival:survival, essentialRemote, essentialMargin, margin, holds};
 }
 
 function upkeep(type, home) {

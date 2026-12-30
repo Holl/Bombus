@@ -3,6 +3,8 @@ const events = require('tools.events');
 // or persistent Memory are modified. Only scalar observations survive a tick.
 const WINDOW = 100;
 const intents = new WeakMap();
+const withdrawals = new WeakMap();
+const drawn = storage => withdrawals.get(storage) || 0;
 const actions = {
     move: 'travelling', moveTo: 'travelling', moveByPath: 'travelling',
     harvest: 'harvesting', withdraw: 'collecting', pickup: 'collecting',
@@ -38,6 +40,10 @@ function act(bee, method, ...args) {
     const target = destination && (destination.id || destination.roomName) || undefined;
     const moving = type === 'travelling';
     if (result === OK) {
+        if (method === 'withdraw' && destination && destination === bee.room?.storage && args[1] === RESOURCE_ENERGY) {
+            const load = args[2] ?? bee.store.getFreeCapacity?.(RESOURCE_ENERGY) ?? 0;
+            withdrawals.set(destination,drawn(destination) + Math.min(load,destination.store.energy));
+        }
         // A simultaneous sign or move should not hide a successful work intent.
         const priority = method === 'signController' ? 2 : moving ? 3 : 4;
         record(bee, priority, type, undefined, method, target, result);
@@ -191,4 +197,4 @@ function finish(queens) {
     lastTick = Game.time;
 }
 
-module.exports = {act, wait, scout, finish};
+module.exports = {act, wait, scout, finish, drawn};

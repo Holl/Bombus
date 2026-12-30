@@ -1,12 +1,7 @@
-var noHaulers = 2;
-var noCollector = 1;
-var noDrones = 2;
-var noUpgraders = 1;
-
-var noHealers = 4;
-var noTanks = 4;
-
-var creepCreator = require('queen.spawner');
+const workOrders = require('queen.workOrders');
+const spawning = require('queen.spawning');
+const retirement = require('queen.retirement');
+const allocation = require('queen.allocation');
 var db = require('tools.debug');
 const census = require('tools.census');
 const bottlenecks = require('tools.bottlenecks');
@@ -18,9 +13,23 @@ const reserves = require('queen.reserves');
 const economics = require('queen.forecast');
 const flows = require('queen.flows');
 const economist = require('queen.economist');
+const economicHealth = require('queen.economicHealth');
+const independence = require('queen.independence');
+const resilience = require('queen.resilience');
+const threatSeverity = require('queen.threatSeverity');
+const developmentPotential = require('queen.developmentPotential');
+const imperialCapacity = require('queen.imperialCapacity');
+const assessment = require('queen.assessment');
+const protections = require('queen.protections');
+const deliberation = require('queen.deliberation');
+const orders = require('queen.orders');
+const handoff = require('queen.handoff');
+const contention = require('queen.contention');
+const concerns = require('queen.concerns');
+const season = require('queen.season');
 const investments = require('queen.investments');
 const workforce = require('queen.workforce');
-var common = require('tools.commonFunctions');
+
 
 var runarchitect = require('queen.architect');
 
@@ -40,18 +49,33 @@ const roles = {
     captorBuilder: require('bee.captorWorker')
 };
 
-module.exports = function(queenName){
+module.exports = function(queenName, record){
     db.vLog("~~~~~~~~| Queen:" + queenName + " |~~~~~~~~");
     var queenObj = Memory.census.queenObject[queenName]
     db.vLog("Level "+queenObj['level']+".")
     db.vLog("Hostile power is currently " + queenObj['hostilePower'] +".");
     db.vLog("Currently "+queenObj["energyNow"]+" out of a possible "+queenObj["energyMax"]+ " energy.")
-    scheduler.measure('spawning', () =>
-        db.guard(queenName + '/spawn', () => planSpawns(queenName, queenObj)));
+    const q = global.bombus?.census?.queens[queenName];
+    if (record && record.handoffs) scheduler.measure('handoffs', () =>
+        db.guard(queenName + '/handoff', () => handoff.observe(record,q,Game.time)));
+    // Keep the historical phase visible for comparison only.
+    queenObj.phase = determineQueenPhase(queenName);
+    if (q) scheduler.measure('spawning', () =>
+        db.guard(queenName + '/spawn', () => spawning.begin(record,q,queenObj)));
+    let allowance;
+    if (q) db.guard(queenName + '/upgradeBudget', () => {
+        allowance = allocation.open(record,q,queenObj,Game.time);
+    });
+    // Pass a tick-local view to the roles. Claims never enter Memory.census.
+    let hive = queenObj;
+    if (q) scheduler.measure('workOrders', () => db.guard(queenName + '/workOrders', () => {
+        q.workOrders = workOrders.publish(q,queenObj,record,Game.time);
+        hive = {...queenObj,workOrders:q.workOrders,fiscal:q.fiscal};
+    }));
     scheduler.measure('bees', () => {
         for (const role in roles) {
             if (!queenObj.bees[role]) continue;
-            db.guard(queenName + '/' + role, () => roles[role](queenName, queenObj));
+            db.guard(queenName + '/' + role, () => roles[role](queenName, hive, role === 'upgrader' ? allowance : undefined));
         }
     });
     // Level-up construction is a one-tick trigger and must never be throttled.
@@ -92,19 +116,21 @@ module.exports.observe = function(name, index) {
     }));
     scheduler.afterCore(() => {
         if (index.queens[name] !== snapshot) return;
+        // A validated order gets one prompt recheck, still subject to CPU limits.
+        const urgent = !!(snapshot.spawnOpportunity && snapshot.spawnOpportunity.refresh);
         const economicReady = scheduler.run('economist', name, () => db.guard(name + '/economist', () => {
             snapshot.inventory = economist.inventory(snapshot, index.tick);
             snapshot.flows = flows.observe(snapshot);
-        }));
+        }), {urgent});
         const ready = scheduler.run('workforce', name, () => db.guard(name + '/workforce', () => {
             snapshot.composition = workforce.assessColony(snapshot.colony, snapshot.realm);
-        }));
+        }), {urgent});
         const mapped = scheduler.run('logistics', name, () => db.guard(name + '/logistics', () => {
             snapshot.logistics = logistics.mapSupply(snapshot, index.tick);
-        }));
+        }), {urgent});
         const lifecycleReady = scheduler.run('lifecycle', name, () => db.guard(name + '/lifecycle', () => {
             snapshot.lifecycle = workforce.forecastLifecycle(snapshot);
-        }), {ready});
+        }), {ready,urgent});
         const forecastReady = scheduler.run('forecast', name, () => db.guard(name + '/forecast', () => {
             snapshot.forecast = economics.forecast(snapshot);
         }), {ready:economicReady && lifecycleReady});
@@ -123,7 +149,7 @@ module.exports.observe = function(name, index) {
         scheduler.run('staffing', name, () => db.guard(name + '/staffing', () => {
             const result = index.queenObject[name].spawnResult;
             snapshot.staffing = workforce.recommendStaffing(snapshot, {
-                worker:noHaulers, remoteWorker:noHaulers, collector:noCollector, drone:noDrones
+                worker:2, remoteWorker:2, collector:1, drone:2
             }, result && result.code === OK ? result.role : null);
         }), {ready:diagnosed && lifecycleReady});
         const indexed = scheduler.run('infrastructure', name, () => db.guard(name + '/infrastructure', () => {
@@ -157,11 +183,34 @@ module.exports.observe = function(name, index) {
         scheduler.run('availability', name, () => db.guard(name + '/availability', () => {
             snapshot.realm.availability = runarchitect.availability(snapshot.realm.infrastructure);
         }), {ready:indexed});
+        scheduler.run('independence', name, () => db.guard(name + '/independence', () => {
+            snapshot.independence = independence.assess(snapshot, index.tick);
+        }), {ready:measured && !!snapshot.reserve && !!snapshot.realm.maintenance});
     });
     return snapshot;
 };
 
-// Compare investments only after the treasury has reconciled commitments.
+// These judgments use the Queen's share of the reconciled imperial ledger.
+module.exports.assessEconomicHealth = function(snapshot, tick) {
+    const {name, contribution, flows, forecast, reserve} = snapshot;
+    scheduler.run('economicHealth', name, () => db.guard(name + '/economicHealth', () => {
+        snapshot.economicHealth = economicHealth.assess(snapshot, tick);
+    }), {ready:!!(contribution && flows && forecast && reserve)});
+};
+
+module.exports.assessResilience = function(snapshot, tick) {
+    const {name, independence, economicHealth, logistics} = snapshot;
+    scheduler.run('resilience', name, () => db.guard(name + '/resilience', () => {
+        snapshot.resilience = resilience.assess(snapshot, tick);
+    }), {ready:!!(independence && economicHealth && logistics && logistics.transport)});
+};
+
+module.exports.assessThreatSeverity = function(snapshot, tick) {
+    scheduler.run('threatSeverity', snapshot.name, () => db.guard(snapshot.name + '/threatSeverity', () => {
+        snapshot.threatSeverity = threatSeverity.assess(snapshot, tick);
+    }), {ready:!!snapshot.security});
+};
+
 module.exports.assessInvestments = function(snapshot) {
     const {name, realm, contribution} = snapshot;
     const ready = !!(realm.availability && realm.construction && realm.maintenance &&
@@ -172,379 +221,84 @@ module.exports.assessInvestments = function(snapshot) {
     }), {ready});
 };
 
-function planSpawns(queenName, queenObj) {
-    var phase = determineQueenPhase(queenName);
-    queenObj.phase = phase;
-    var inactiveSpawns = queenObj.inactiveSpawns;
-    var energyMax = queenObj.energyMax;
-    var order = queenObj.imperialOrder.type;
-    var bees = queenObj.bees;
-    var supplied = queenObj.harvestedSources.some(id => queenObj.hauledSourceObject[id]);
-    var stocked = queenObj.storage && Game.getObjectById(queenObj.storage).store.energy > 0;
-    queenObj.recovering = !(supplied && (!queenObj.storage || bees.drone)) &&
-        !(stocked && bees.drone);
-    if (queenObj.recovering && !bees.starter) {
-        // Save enough energy for a self-sufficient starter, even with idle specialists.
-        if (inactiveSpawns.length && queenObj.energyNow >= creepCreator.minimumCost('starter')) {
-            creepCreator(inactiveSpawns[0], 'starter', 1, queenName);
-        }
-        return;
-    }
-
-    if(inactiveSpawns.length > 0){
-
-        var beeLevel = queenObj.recovering ? 1 : calculateLevel(energyMax, queenName);
-        db.vLog("Bee level is " + beeLevel);
-
-        var spawnCheck = false;
-        var imperialAttack = false;
-        if (Memory.census.empireObject.liveAttacks){
-            if (Memory.census.empireObject.liveAttacks.length>0){
-                imperialAttack = true;
-            }
-        }
-        spawnCheck = normalEconomySpawning(queenName, beeLevel, phase);
-        // Save for an essential body instead of spending on discretionary roles.
-        if (queenObj.recovering || (queenObj.spawnResult &&
-            queenObj.spawnResult.code === ERR_NOT_ENOUGH_ENERGY)) return;
-        if (!spawnCheck && imperialAttack){
-            spawnCheck = imperialAttackSpawning(queenName, beeLevel, phase);
-        }
-        if (!spawnCheck){
-            spawnCheck = maintenanceSpawning(queenName, beeLevel, phase);
-        }
-        if (!spawnCheck && phase == "summer" && order == "expand"){
-            spawnCheck = scoutSpawning(queenName, beeLevel, phase);
-        }
-        if (!spawnCheck && (phase == "summer" || phase == "fall") && order == "capture"){
-            spawnCheck = captureSpawning(queenName, beeLevel, phase);
-        }
-        if (!spawnCheck && phase == "summer"){
-            spawnCheck  = remoteEconomySpawning(queenName, beeLevel, phase);
-        }
-
-    }
-    else{
-        db.vLog("There are no inactive spawns.")
-    }
-
-}
-
-function normalEconomySpawning(queenName, beeLevel, phase){
-
-    var queenObject = Memory.census.queenObject[queenName];
-    var bees = queenObject.bees;
-    var inactiveSpawn = queenObject.inactiveSpawns[0];
-    var droneArray = bees.drone;
-    var upgraderArray = bees.upgrader;
-
-    var hauledSourceObject = queenObject.hauledSourceObject;
-    var storage = queenObject.storage;
-    var localSources = queenObject.localSources;
-    var unharvestedSourceArray = localSources.filter(id => !queenObject.harvestedSources.includes(id));
-
-    if (storage && droneArray == undefined){
-        return creepCreator(inactiveSpawn,
-            'drone',
-            1,
-            queenName
-        );
-    }
-    // Which should give us everyting we need.
-    // So, for all our local sources:
-    for (var source in localSources){
-        // If we there are no harvesters assinged to this source...
-        if (unharvestedSourceArray.includes(localSources[source])){
-            // Create a harvester bee and set it loose on the source.
-            // Return cuz we're done.
-            var container = common.findContainerIDFromSource(localSources[source]);
-
-            var assignment = {source: localSources[source]};
-            if (container) assignment.pickupID = container;
-            return creepCreator(inactiveSpawn, 'harvester', beeLevel, queenName, assignment);
-        }
-        // If we HAVE a real storage, we can be more specialized, and therefore, CPU efficent.
-        // else if (storage) was here, but this all seems crazy.
-        else if (storage){
-            if(!hauledSourceObject[localSources[source]] || hauledSourceObject[localSources[source]].length < noCollector){
-                return creepCreator(inactiveSpawn,
-                                    'collector',
-                                    beeLevel,
-                                    queenName,
-                                    {'source':localSources[source],
-                                    'storage': storage}
-                                );
-            }
-        }
-        // If not, haulers do basically everything.
-        else if (!hauledSourceObject[localSources[source]] || hauledSourceObject[localSources[source]].length < noHaulers){
-            // Otherwise, if hauledSourceObject doesn't have a value withe the key
-            // of source, we know that source doesn't have haulers.
-            // If it does, but he count is below our const, we still need more.
-            return creepCreator(inactiveSpawn,
-                'worker',
-                beeLevel,
-                queenName,
-                {'source':localSources[source]}
-            );
-        }
-    }
-    noUpgraders = 1;
-    if (storage){
-        var storEng = Game.getObjectById(storage).store.energy;
-        if (storEng > 250000){
-            noUpgraders++;
-        }
-        if (storEng > 500000){
-            noUpgraders++;
-        }
-        if (storEng > 750000){
-            noUpgraders++;
-        }
-    }
-    if (upgraderArray == undefined){
-        return creepCreator(inactiveSpawn,
-                            'upgrader',
-                            1,
-                            queenName
-                        );
-    }
-    if (droneArray == undefined && queenObject["energyNow"] < 301 && storage){
-        return creepCreator(inactiveSpawn,
-                            'drone',
-                            1,
-                            queenName
-                        );
-    }
-    else if ((droneArray == undefined || droneArray.length < noDrones) && storage){
-        return creepCreator(inactiveSpawn,
-                            'drone',
-                            beeLevel,
-                            queenName
-                        );
-    }
-    else if (upgraderArray.length < noUpgraders){
-        return creepCreator(inactiveSpawn,
-                            'upgrader',
-                            beeLevel,
-                            queenName
-                        );
-    }
-    return false;
+module.exports.assessDevelopmentPotential = function(snapshot, tick, imperial) {
+    const {name, investments, independence, economicHealth, resilience, threatSeverity} = snapshot;
+    scheduler.run('developmentPotential', name, () => db.guard(name + '/developmentPotential', () => {
+        snapshot.developmentPotential = developmentPotential.assess(snapshot, tick, imperial);
+    }), {ready:!!(investments && independence && economicHealth && resilience && threatSeverity)});
 };
 
-function maintenanceSpawning(queenName, beeLevel, phase){
+module.exports.assessImperialCapacity = function(snapshot, tick) {
+    const {name, contribution, investments, independence, economicHealth, resilience, threatSeverity} = snapshot;
+    scheduler.run('imperialCapacity', name, () => db.guard(name + '/imperialCapacity', () => {
+        snapshot.imperialCapacity = imperialCapacity.assess(snapshot, tick);
+    }), {ready:!!(contribution && investments && independence && economicHealth && resilience && threatSeverity)});
+};
 
-    var carpenterArray = Memory.census.queenObject[queenName].bees.carpenter;
-    var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-    var level = Memory.census.queenObject[queenName].level;
-    var noCarpenters = 1;
-    if (phase == "summer"){
-        noCarpenters++;
-    }
+module.exports.assessRealm = function(snapshot, tick) {
+    scheduler.run('assessment', snapshot.name, () => db.guard(snapshot.name + '/assessment', () => {
+        snapshot.assessment = assessment.assess(snapshot, tick);
+    }));
+};
 
-    if (level > 1){
-        if (carpenterArray && carpenterArray.length < noCarpenters || (!carpenterArray && noCarpenters > 0)){
-            return creepCreator(           inactiveSpawn,
-                                    'carpenter',
-                                    beeLevel,
-                                    queenName
-                                );
-        }
-    }
-    return false;
-}
+module.exports.identifyConcerns = function(snapshot, tick) {
+    scheduler.run('concerns', snapshot.name, () => db.guard(snapshot.name + '/concerns', () => {
+        snapshot.priorityCandidates = concerns.identify(snapshot,tick);
+    }), {ready:!!snapshot.assessment && snapshot.assessment.tick === tick});
+};
 
-function imperialAttackSpawning(queenName, beeLevel, phase){
-    var liveAttacks = Memory.census.empireObject.liveAttacks;
-    for (attack in liveAttacks){
-        var attackRoom = Memory.census.empireObject.liveAttacks[attack].room;
-        var deckBees = Memory.census.empireObject.liveAttacks[attack].beesOnDeck;
-        for (swarm in deckBees){
-            var swarmBees = deckBees[swarm].swarmBees;
-            if (swarmBees[0]){
-                var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-                var created = creepCreator(           inactiveSpawn,
-                                        deckBees[swarm].swarmBees[0],
-                                        beeLevel,
-                                        queenName,
-                                        {
-                                            "targetRoom": attackRoom,
-                                            "swarmName": deckBees[swarm].swarmName
-                                        }
-                );
-                if (created){
-                    swarmBees.shift();
-                }
-                return created;
-            }
-        }
-    }
-    return false;
-}
+module.exports.assessContention = function(snapshot, tick) {
+    const review = snapshot.priorityCandidates;
+    if (!review || review.tick !== tick || !review.relationships.questions.length) return;
+    scheduler.run('contention', snapshot.name, () => db.guard(snapshot.name + '/contention', () => {
+        snapshot.contention = contention.assess(snapshot,tick);
+    }));
+};
 
-function scoutSpawning(queenName, beeLevel, phase){
-    var scoutArray = Memory.census.queenObject[queenName].bees.scout;
-    var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-    if (Memory.census.queenObject[queenName].imperialOrder.type == "expand"){
-        var noScouts = 1;
-        if (scoutArray && scoutArray.length < noScouts || (!scoutArray && noScouts > 0)){
+module.exports.assessProtections = function(snapshot, tick, record) {
+    if (!snapshot.priorityCandidates) return;
+    scheduler.run('protections', snapshot.name, () => db.guard(snapshot.name + '/protections', () => {
+        snapshot.protections = protections.assess(snapshot,tick,record);
+    }));
+};
 
-            return creepCreator(           inactiveSpawn,
-                                    'scout',
-                                    beeLevel,
-                                    queenName,
-                                    {'mission':'expand'}
-                                );
-
-        }
-    }
-    return false;
-    // var scoutArray = Memory.census.queenObject[queenName].bees.scout;
-    // var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-    // var remoteRooms = Memory.census.queenObject[queenName].remoteRooms;
-
-    // var exits = Game.map.describeExits(queenName);
-    // var incompleteBool = 0;
-
-    // for (var exit in exits){
-    //     if (!remoteRooms[exits[exit]]){
-    //         incompleteBool = 1;
-    //     }
-    //     else if (!remoteRooms[exits[exit]].armComplete){
-    //         incompleteBool = 1;
-    //     }
-    // }
-
-    // var noScouts = 1;
-
-    // if (incompleteBool){
-    //     if (scoutArray && scoutArray.length < noScouts || (!scoutArray && noScouts > 0)){
-    //         creepCreator(           inactiveSpawn,
-    //                                 'scout',
-    //                                 1,
-    //                                 queenName,
-    //                                 {'mission':'remote'}
-    //                             );
-    //         return true;
-    //     }
-    // }
-    // return false;
-}
-
-function captureSpawning(queenName, beeLevel, phase){
-    var territoryObject = Memory.census.queenObject[queenName].territoryObject;
-    var target = Memory.census.queenObject[queenName].imperialOrder.target;
-
-    var captureArray = Memory.census.queenObject[queenName].bees.captor;
-    var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-    if(typeof captureArray == 'undefined'){
-        return creepCreator(inactiveSpawn,
-                                    'captor',
-                                    beeLevel,
-                                    queenName,
-                                    {'targetRoom':target}
-                                );
-    }
-    var captorBuilderArray = Memory.census.queenObject[queenName].bees.captorBuilder;
-    if (typeof captorBuilderArray == 'undefined' ||
-    captorBuilderArray.length < 4){
-        return creepCreator(inactiveSpawn,
-                                    'captorBuilder',
-                                    beeLevel,
-                                    queenName,
-                                    {'targetRoom':target}
-                                );
-    }
-}
-
-function remoteEconomySpawning(queenName, beeLevel, phase){
-    var remoteRooms = Memory.census.queenObject[queenName].remoteRooms;
-    var inactiveSpawn = Memory.census.queenObject[queenName].inactiveSpawns[0];
-    for (var room in remoteRooms){
-        if (remoteRooms[room].owner == false && remoteRooms[room].sources.length > 0){
-            if (remoteRooms[room].reserverBee){
-                var sources = remoteRooms[room].sources;
-                var harvestedSourceArray = [];
-                harvestedSourceArray = remoteRooms[room].harvestedSources;
-                var hauledSourceObject = remoteRooms[room].hauledSourceObject;
-                if (!hauledSourceObject){
-                    hauledSourceObject = {};
-                }
-                for (var source in sources){
-                    if (!harvestedSourceArray || !harvestedSourceArray.includes(sources[source].id)){
-                        return creepCreator(inactiveSpawn,
-                            'remoteHarvester',
-                            beeLevel,
-                            queenName,
-                            {'source':sources[source],
-                            'remoteRoom': room
-                            }
-                        );
-                    }
-                    else if (!hauledSourceObject[sources[source].id] || hauledSourceObject[sources[source].id].length < noHaulers){
-                        return creepCreator(inactiveSpawn,
-                            'remoteWorker',
-                            beeLevel,
-                            queenName,
-                            {'source':sources[source],
-                            'remoteRoom': room
-                            }
-                        );
-                    }
-                }
-            }
-            else {
-                return creepCreator(inactiveSpawn,
-                    'reserver',
-                    beeLevel,
-                    queenName,
-                    {'remoteRoom': room}
-                );
-            }
-        }
-    }
-    return false;
-}
-
-// A simple check, based on our max energy storage, on how advanced we want our creeps to be.
-function calculateLevel(energyMax, queenName){
-    if (energyMax < 550 || Game.rooms[queenName].find(FIND_MY_CREEPS).length <= 2){
-        return 1;
-    }
-    else if (550 <=  energyMax && energyMax < 800){
-        return 2;
-    }
-    else if (800 <= energyMax && energyMax < 1300){
-        return 3;
-    }
-    else if (1300 <= energyMax){
-        return 4;
+module.exports.openDeliberation = function(snapshot, tick, record) {
+    const ready = !!snapshot.protections && snapshot.protections.tick === tick &&
+        snapshot.protections.queen === snapshot.name && !!snapshot.protections.reign;
+    scheduler.run('deliberation', snapshot.name, () => db.guard(snapshot.name + '/deliberation', () => {
+        const review = deliberation.open(snapshot,tick,record);
+        if (review) snapshot.deliberation = review;
+    }), {ready});
+    if (record && (record.orders.length || (snapshot.deliberation && snapshot.deliberation.harvester))) {
+        db.guard(snapshot.name + '/orders', () => orders.reconcile(record,snapshot,tick));
     }
 };
 
-function determineQueenPhase(queenName){
+module.exports.assessSeason = function(snapshot, tick, legacy, governance) {
+    const prior = (governance ? governance.season : legacy.season) || {};
+    const opening = prior.current === 'spring' && !!snapshot.realm.home.storage;
+    const urgent = opening || ((prior.current !== 'winter' || prior.proposed !== 'winter') &&
+        !!season.emergency(snapshot,tick,prior));
+    scheduler.run('season', snapshot.name, () => db.guard(snapshot.name + '/season', () => {
+        legacy.season = season.assess(snapshot,tick,prior,scheduler.seasonInterval());
+        if (governance) governance.season = legacy.season;
+    }), {urgent,ready:urgent || !!(snapshot.assessment && snapshot.independence)});
+    const saved = legacy.season;
+    snapshot.season = {...saved,current:saved && saved.current || null,legacyPhase:legacy.phase,
+        differs:saved && saved.current && legacy.phase ? saved.current !== legacy.phase : null};
+};
 
-    // A queen has a few different phases depending on where we are
-    // in the process of building a hive.
+module.exports.finishSpawns = function(record,q,room,tick) {
+    db.guard(q.name + '/allocation', () => allocation.review(record,q,room,tick));
+    scheduler.measure('spawning', () => db.guard(q.name + '/execute', () =>
+        spawning.finish(record,q,room,tick)));
+    if (room.storage && room.bees.worker?.length) {
+        db.guard(q.name + '/retirement', () => retirement.review(record,q,room,tick));
+    }
+};
 
-    var queenLevel = Memory.census.queenObject[queenName].level;
-    var storage = Memory.census.queenObject[queenName].storage;
-
-    // If we're below level 4, or we don't have a storage,
-    // we're still in a growth phase and we should consider it
-    // "Spring".
-    var storEng = 0;
-    if (storage){
-        storEng = Game.getObjectById(storage).store.energy
-    }
-    if (Memory.census.queenObject[queenName].imperialOrder.type == "fall"){
-        return "fall";
-    }
-    else if (queenLevel >= 4 && storEng > 10000){
-        return "summer";
-    }
-    else{
-        return "spring";
-    }
+function determineQueenPhase(name) {
+    const room = Memory.census.queenObject[name];
+    if (room.imperialOrder.type === 'fall') return 'fall';
+    return room.level >= 4 && room.storedEnergy > 10000 ? 'summer' : 'spring';
 }

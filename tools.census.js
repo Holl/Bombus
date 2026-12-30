@@ -115,6 +115,7 @@ function roomCensus(name, index) {
     const room = Game.rooms[name];
     if (!room) return index.rooms[name] = {name, visible: false};
     const controller = room.controller;
+    const storage = room.storage && (!room.storage.isActive || room.storage.isActive()) ? room.storage : null;
     const structures = room.find(FIND_STRUCTURES);
     const hostiles = visibleHostiles(room);
     const sources = room.find(FIND_SOURCES).map(s => ({
@@ -139,7 +140,8 @@ function roomCensus(name, index) {
         if (![STRUCTURE_SPAWN, STRUCTURE_EXTENSION, STRUCTURE_TOWER].includes(s.structureType)) continue;
         if (s.structureType === STRUCTURE_TOWER) towerIds.push(s.id);
         const thirst = s.store.getFreeCapacity(RESOURCE_ENERGY);
-        if (thirst > 0) demand.push({id: s.id, name: s.name, thirst});
+        if (thirst > 0) demand.push({id:s.id, name:s.name, thirst, type:s.structureType,
+            x:s.pos && s.pos.x, y:s.pos && s.pos.y, energy:s.store[RESOURCE_ENERGY]});
     }
     const sites = room.find(FIND_CONSTRUCTION_SITES).map(s => ({
         id: s.id, x: s.pos && s.pos.x, y: s.pos && s.pos.y, type: s.structureType, my: s.my, progress: s.progress, total: s.progressTotal
@@ -151,11 +153,12 @@ function roomCensus(name, index) {
         name, visible: true, lastSeen: index.tick, sources, assets, demand, sites, drops,
         controllerX: controller && controller.pos && controller.pos.x,
         controllerY: controller && controller.pos && controller.pos.y,
+        controllerOwned: !!(controller && controller.my),
         controllerId: controller && controller.id, level: controller && controller.level, downgrade: controller && controller.ticksToDowngrade,
         owner: controller && controller.owner && controller.owner.username,
         energyNow: room.energyAvailable, energyMax: room.energyCapacityAvailable,
-        storage: room.storage ? room.storage.id : false,
-        storedEnergy: room.storage ? room.storage.store.energy : 0,
+        storage: storage ? storage.id : false,
+        storedEnergy: storage ? storage.store.energy : 0,
         safeMode: controller && controller.my ? {
             remaining: controller.safeMode || 0, charges: controller.safeModeAvailable,
             cooldown: controller.safeModeCooldown || 0, upgradeBlocked: controller.upgradeBlocked || 0
@@ -179,6 +182,8 @@ function colonyCensus(name, index, queen) {
             id: bee.id,
             x: bee.pos && bee.pos.x, y: bee.pos && bee.pos.y,
             deliveryTarget: adopting ? undefined : m.deliveryTargetID,
+            workTarget: adopting ? undefined : m.repairTarget || m.constructionId,
+            ...(role === 'upgrader' && m.accelerated === true ? {accelerated:true} : {}),
             role, source, room: bee.room && bee.room.name, remoteRoom: m.remoteRoom, targetRoom: m.targetRoom,
             energy: bee.store && bee.store.energy, goods: otherGoods(bee.store), spawning: !!bee.spawning, ttl: bee.ticksToLive
         };
@@ -266,7 +271,7 @@ function queenCensus(name, index) {
         level: home.level, levelUpBool: Number((prior.level || 1) !== home.level),
         levelSince: prior.level === home.level && prior.levelSince || index.tick,
         localSources: home.sources.map(s => s.id), harvestedSources: [], hauledSourceObject: {},
-        thirstyStructures: home.demand.map(s => Object.assign({}, s)),
+        thirstyStructures: home.demand.map(({id,name,thirst}) => ({id,name,thirst})),
         constructionSites: home.sites.map(s => s.id),
         repairStructures: home.assets.filter(s => s.hits < s.hitsMax &&
             (s.type !== STRUCTURE_ROAD || s.hits <= s.hitsMax * 0.6))
@@ -276,6 +281,7 @@ function queenCensus(name, index) {
         potentialTerritory: prior.potentialTerritory || [], territoryObject: prior.territoryObject || {}
     };
     const colony = colonyCensus(name, index, queen);
+    if (prior.season) queen.season = prior.season;
     index.queenObject[name] = queen;
     return index.queens[name] = {
         name, realm, colony, hive: hiveInventory(home, queen), scoutedRooms

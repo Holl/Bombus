@@ -73,6 +73,8 @@ function include(total, member, duty) {
 // Each breakdown partitions the same Colony. No second scan of Game.creeps.
 function assessColony(colony, realm) {
     const totals = group();
+    const homeServices = {starters:0, controller:0, repair:0, sharedStarters:0};
+    const relief = {carpenters:0,upgraders:0};
     const byRole = Object.create(null);
     const byAssignment = Object.create(null);
     const bySource = Object.create(null);
@@ -97,6 +99,24 @@ function assessColony(colony, realm) {
         const source = needsSource && typeof member.source === 'string' && member.source;
         if ((needsSource && !source) || room === 'unknown') duty = 'unknown';
         member.assignment = {room, duty, source: source || null};
+        // Count only active local Bees whose current roles perform these jobs.
+        // A Worker or Starter can cover the controller between deliveries.
+        const power = member.physical && member.physical.capabilities;
+        if (member.room === home && !member.spawning && power && power.fatigueRecovery > 0) {
+            if (duty === 'bootstrap' && power.harvest && power.carry) {
+                homeServices.starters++;
+                if (power.upgrade) homeServices.sharedStarters++;
+            }
+            if (!member.accelerated && power.upgrade && (duty === 'upgrade' || duty === 'bootstrap' ||
+                (duty === 'haul' && member.role === 'worker'))) homeServices.controller++;
+            if (duty === 'maintain' && power.repair) homeServices.repair++;
+            // Count cross-trained home Bees in the existing pass. These are
+            // possible substitutions, never additional simultaneous capacity.
+            if (power.repair && power.upgrade && power.carry && member.ttl > 0) {
+                if (duty === 'maintain') relief.carpenters++;
+                if (duty === 'upgrade') relief.upgraders++;
+            }
+        }
         include(totals, member, duty);
         include(bucket(byRole, member.role || 'unknown'), member, duty);
         include(bucket(byAssignment, duty), member, duty);
@@ -104,7 +124,7 @@ function assessColony(colony, realm) {
         include(bucket(byAssignedRoom, room), member, duty);
         include(bucket(byLocation, member.room || 'unknown'), member, duty);
     }
-    return {totals, byRole, byAssignment, bySource, byAssignedRoom, byLocation};
+    return {tick:Game.time, homeServices, relief, totals, byRole, byAssignment, bySource, byAssignedRoom, byLocation};
 }
 
 // Express room coordinates on one grid so crossing W0/E0 or N0/S0 costs one tile.
@@ -131,7 +151,8 @@ function spawnLanes(snapshot) {
         if (!spawn || (spawn.isActive && !spawn.isActive())) continue;
         const wait = spawn.spawning ? spawn.spawning.remainingTime : 0;
         lanes.push({
-            name, origin: gridPosition(snapshot.name, spawn.pos),
+            name, id:spawn.id, spawning:spawn.spawning && spawn.spawning.name,
+            origin: gridPosition(snapshot.name, spawn.pos),
             free: Number.isFinite(wait) ? wait : null
         });
     }
@@ -175,6 +196,14 @@ function forecastQueue(jobs, lanes, home, targets) {
 function forecastLifecycle(snapshot, horizon = 100) {
     const {colony, realm} = snapshot;
     const lanes = spawnLanes(snapshot);
+    // Preserve the opening availability before the hypothetical queue uses it.
+    const spawnAvailability = lanes.map(({name, free, spawning}) => {
+        const lane = {name,free};
+        if (spawning && snapshot.colony[spawning] && snapshot.colony[spawning].role === 'starter') {
+            lane.starter = true;
+        }
+        return lane;
+    });
     const targets = Object.create(null);
     function indexSources(room) {
         for (const source of room.sources || []) targets[source.id] = gridPosition(room.name, source);
@@ -222,14 +251,21 @@ function forecastLifecycle(snapshot, horizon = 100) {
         });
         if (!design) continue;
         const target = targets[source];
+        // Preserve actual lane availability before simulating replacement demand.
+        let opening = null;
         let shortest = Infinity;
         for (const lane of lanes) {
             const travel = travelFloor(lane.origin, target);
             if (travel !== null) shortest = Math.min(shortest, travel);
+            if (member.role === 'harvester' && lane.free !== null && travel !== null &&
+                (!opening || lane.free < opening.free || (lane.free === opening.free && travel < opening.travelMin))) {
+                opening = {spawn:lane.name,free:lane.free,travelMin:travel};
+            }
         }
         replacements.push({
             name, role: member.role, room, source, ttl,
             cost: design.cost, spawnTicks: design.spawnTicks, travelMin: null,
+            ...(opening ? {opening} : {}),
             latestStart: ttl - design.spawnTicks - (Number.isFinite(shortest) ? shortest : 0),
             affordableNow: design.cost <= realm.home.energyNow
         });
@@ -247,8 +283,9 @@ function forecastLifecycle(snapshot, horizon = 100) {
         if (job.risk) atRisk++;
     }
     return {
-        tick: Game.time, horizon, expiring, departures, replacements, spawning, unknownLifetime, unassessed,
+        tick: Game.time, horizon, spawnAvailability, expiring, departures, replacements, spawning, unknownLifetime, unassessed,
         summary: {
+            activeSpawnIds:lanes.map(lane => lane.id),
             averageTTL: departures.length ? totalTTL / departures.length : null,
             replacementCost, energyPerTick, spawnTicksPerTick, activeSpawns: lanes.length,
             spawnLoad: lanes.length ? spawnTicksPerTick / lanes.length : null,
@@ -257,5 +294,59 @@ function forecastLifecycle(snapshot, horizon = 100) {
     };
 }
 
-module.exports = {assessBee, assessColony, forecastLifecycle,
+// Reuse the scheduled lanes, including other jobs, travel and the Queen's
+// one-start-per-tick rule. Never queue the same replacement a second time.
+function startCapacity(q,items,current) {
+    const life = current(q.lifecycle);
+    if (!life) return null;
+    const wanted = new Set();
+    let unspecified = false;
+    for (const p of items) {
+        if (p.objective === 'preserveEssentialService') wanted.add(p.subject.bee);
+        else unspecified = true;
+    }
+    const starts = [];
+    let late = false, blocked = false, uncertain = false;
+    for (const job of life.replacements) {
+        if (!wanted.delete(job.name)) continue;
+        starts.push({bee:job.name,spawn:job.spawn,startIn:job.startIn,latestStart:job.latestStart,
+            spawnTicks:job.spawnTicks,slack:job.slack,blocked:job.blocked,spawnOnly:job.spawnOnly});
+        if (job.blocked === 'bodyExceedsCapacity') blocked = true;
+        else if (job.slack < 0) late = true;
+        else if (!Number.isFinite(job.slack) || job.spawnOnly) uncertain = true;
+        if (!wanted.size) break;
+    }
+    const facts = {starts,unspecified,missing:[...wanted]};
+    if (blocked) return {...facts,status:'shortfall',reason:'bodyExceedsCapacity'};
+    if (late) return {...facts,status:'shortfall',reason:'queueMissesDeadline'};
+    if (unspecified || wanted.size || uncertain || life.unknownLifetime.length || life.unassessed.length) {
+        return {...facts,status:'unknown',reason:'incompleteSchedule'};
+    }
+    return {...facts,status:'covered',reason:'startsFitQueue'};
+}
+
+// Minimum simultaneous role coverage, without assuming a reassignment or
+// counting one Starter twice. A missing crew today can still be replaced.
+function dutyCapacity(q,items,current) {
+    const composition = current(q.composition);
+    if (!composition || composition.totals.unassessed) return null;
+    const service = composition.homeServices;
+    const required = new Set(), unpriced = [];
+    for (const p of items) {
+        if (p.objective === 'protectController') required.add('controller');
+        else if (p.objective === 'preserveEssentialInfrastructure') required.add('repair');
+        else if (p.objective === 'restoreLocalSupply' && p.reasons.includes('noLocalChain')) required.add('starters');
+        else unpriced.push(p.id);
+    }
+    const missing = [...required].filter(key => service[key] === 0);
+    const shared = required.has('starters') && required.has('controller') &&
+        service.starters + service.controller - service.sharedStarters < 2;
+    const facts = {missing,unpriced,sharedStarter:shared && !missing.length};
+    if (missing.length) return {...facts,status:'shortfall',reason:'noAssignedCoverage'};
+    if (shared) return {...facts,status:'shortfall',reason:'sameStarterNeededTwice'};
+    if (unpriced.length) return {...facts,status:'unknown',reason:'dutiesUnspecified'};
+    return {...facts,status:'covered',reason:'distinctRoleCoverage'};
+}
+
+module.exports = {assessBee, assessColony, forecastLifecycle, startCapacity, dutyCapacity,
     recommendStaffing:require('queen.staffing').recommend};

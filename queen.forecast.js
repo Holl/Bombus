@@ -28,8 +28,8 @@ function hiveWork(snapshot) {
 
 // No assumed future aid or exports. Historical non-spawn spending already
 // includes ongoing construction, repairs, controller upkeep and defense.
-function operatingRate(flows) {
-    const trend = flows.trends && flows.trends[1500];
+function operatingRate(flows, horizon) {
+    const trend = flows.trends && flows.trends[horizon];
     const samples = trend ? trend.samples : 0;
     if (samples < 100) return {samples, perTick:null};
     const rate = trend.perTick;
@@ -44,13 +44,13 @@ function forecast(snapshot) {
     const ready = inventory.spawn.available;
     const stored = home.storage + home.terminal + home.container;
     const opening = ready + stored;
-    const rate = operatingRate(flows);
+    const rate = operatingRate(flows, 1500);
     const unknown = lifecycle.unknownLifetime;
     const unassessed = lifecycle.unassessed.filter(name => !snapshot.colony[name].spawning);
     const complete = inventory.complete && !unknown.length && !unassessed.length;
     const project = complete && Number.isFinite(rate.perTick);
     const deadlines = lifecycle.replacements.map(job => ({
-        name:job.name, role:job.role, cost:job.cost, dueIn:Math.max(0, job.latestStart),
+        name:job.name, role:job.role, cost:job.cost, spawnTicks:job.spawnTicks, dueIn:Math.max(0, job.latestStart),
         overdueBy:Math.max(0, -job.latestStart), risk:job.risk || null, spawnOnly:job.spawnOnly
     })).sort((a,b) => a.dueIn - b.dueIn || b.overdueBy - a.overdueBy);
 
@@ -79,7 +79,7 @@ function forecast(snapshot) {
     return {
         tick:inventory.tick, complete, unknownLifetime:unknown, unassessed,
         funding:{ready, stored, opening, readyShortfallNow:Math.max(0, windows[0].cost - ready)},
-        rate, windows, deadlines, firstUnfundedDeadlineIn:firstGap,
+        rate, recentRate:operatingRate(flows, 100), windows, deadlines, firstUnfundedDeadlineIn:firstGap,
         maintenancePerTick:lifecycle.summary.energyPerTick, hiveWork:hiveWork(snapshot)
     };
 }

@@ -17,11 +17,13 @@ function localSupply(snapshot) {
     }
     const drones = map.sinks.drones.filter(mobile).length;
     const capable = [], producing = [], boxes = new Set();
+    const access = {};
     for (const id of map.rooms[home.name].sources) {
         const route = map.sources[id];
-        const served = route.haulers.some(name => mobile(name) &&
-            (snapshot.colony[name].role === 'worker' || !home.storage || drones > 0));
-        if (!served) continue;
+        const direct = route.haulers.some(name => mobile(name) &&
+            (snapshot.colony[name].role === 'worker' || !home.storage));
+        if (!direct && !(drones && route.haulers.some(mobile))) continue;
+        access[id] = {direct, exclusive:0};
         for (const box of route.containers) boxes.add(box);
         if (!route.harvesters.some(name => {
             const power = localPower(name);
@@ -30,10 +32,20 @@ function localSupply(snapshot) {
         capable.push(id);
         if (samples >= 100 && trend.perTick.bySource[id] > 0) producing.push(id);
     }
-    let containers = 0;
-    for (const box of boxes) containers += map.pickups[box].energy || 0;
+    // An alternate working route keeps a shared container accessible. Count
+    // each box once, including when several Workers can bypass Storage.
+    let containers = 0, directContainers = 0;
+    for (const box of boxes) {
+        const pickup = map.pickups[box];
+        const amount = pickup.energy || 0;
+        const routes = pickup.sources.filter(id => access[id]);
+        containers += amount;
+        if (routes.length === 1) access[routes[0]].exclusive += amount;
+        if (routes.some(id => access[id].direct)) directContainers += amount;
+    }
     const stored = snapshot.inventory.rooms[home.name].energy.storage;
-    return {samples, capable, producing, drones, containers, storage:drones ? stored : 0};
+    return {samples, capable, producing, drones, containers, storage:drones ? stored : 0,
+        access, directContainers};
 }
 
 function assess(snapshot) {

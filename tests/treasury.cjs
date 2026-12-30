@@ -7,8 +7,8 @@ global.OK=0;
 function queen() {
     return {
         realm:{home:{hostiles:[]},remotes:{}},
-        reserve:{tick:42,target:200,eligible:3000,movable:2500,blocked:false,starterGap:0,
-            firstDeadlineBelowTargetIn:null,supply:{producing:['src']}},
+        reserve:{tick:42,target:200,eligible:52800,movable:52300,blocked:false,starterGap:0,
+            firstDeadlineBelowTargetIn:null,supply:{storage:52800,producing:['src']}},
         forecast:{tick:42,complete:true,hiveWork:{construction:200,repairs:50,towerRefill:50,
             downgradeIn:3000,unknownSites:[]},maintenancePerTick:1,rate:{perTick:3},
             windows:{100:{cost:200},1500:{cost:1000,atRisk:0}}},
@@ -17,6 +17,10 @@ function queen() {
 }
 function report(queens, records, legacy={}) {
     const names=Object.keys(queens);
+    for (const q of Object.values(queens)) {
+        q.realm.home.storage='vault';
+        q.realm.home.storedEnergy=q.reserve?.supply.storage;
+    }
     return summarize({tick:42,queens},{empireObject:{queens:names},
         queenObject:Object.fromEntries(names.map(name=>[name,{recovering:false,...legacy}]))},records);
 }
@@ -25,7 +29,8 @@ test('local needs and the reserve are charged once, without projecting future ha
     const t=report({A});
     assert.equal(A.contribution,t.byQueen.A);
     assert.equal(A.contribution.local,1300);
-    assert.equal(A.contribution.available,1500);
+    assert.equal(A.contribution.available,51300);
+    assert.equal(A.contribution.contributionFloor,50000);
     assert.equal(t.totals.offer,1500);
     assert.equal(t.totals.confirmedFree,0);
     A.forecast.rate.perTick=100;
@@ -34,6 +39,20 @@ test('local needs and the reserve are charged once, without projecting future ha
     A.reserve.eligible=1100;
     assert.equal(report({A}).totals.offer,0);
     assert.equal(A.contribution.localShortfall,400);
+});
+test('the imperial floor protects 50k after bills without blocking local investment',()=>{
+    const A=queen();
+    for (const balance of [49999,50000,50001]) {
+        A.reserve.supply.storage=A.reserve.eligible=balance+1300;
+        A.reserve.movable=A.reserve.eligible-500;
+        const t=report({A});
+        assert.equal(t.totals.offer,Math.max(0,balance-50000));
+        assert.equal(A.contribution.available,balance-200);
+        assert.equal(A.contribution.localShortfall,0);
+    }
+    A.reserve.target=50001;
+    assert.equal(report({A}).totals.offer,0);
+    assert.equal(A.contribution.contributionFloor,50001);
 });
 test('multiple projects, partial spending and releases preserve donor balances',()=>{
     const A=queen(),B=queen();
@@ -62,9 +81,11 @@ test('threats and local funding gaps quarantine commitments without releasing th
     assert.equal(t.totals.committed,1000);
     assert.deepEqual(t.review,['A']);
     A.realm.remotes={};
-    A.reserve.eligible=1900;
-    report({A},records);
+    A.reserve.supply.storage=A.reserve.eligible=51700;
+    A.reserve.movable=51200;
+    assert.deepEqual(report({A,B},records).review,['A']);
     assert.equal(A.contribution.offer,0);
+    assert.equal(A.contribution.available,49500);
     assert.equal(A.contribution.commitmentGap,300);
     assert.equal(A.contribution.confirmedFree,0);
 });
@@ -111,4 +132,14 @@ test('expired and invalid pledges fail closed and keep unresolved amounts visibl
     }
     assert.equal(report({A},{bad:{amount:200}}).totals.offer,0);
     assert.equal(report({A},{done:{queen:'A',amount:500,spent:300,released:200,expiresAt:1}}).totals.offer,1500);
+});
+
+test('the 100k imperial band includes outstanding pledges and honors larger legacy obligations',()=>{
+    const A=queen();
+    A.reserve.supply.storage=A.reserve.eligible=A.reserve.movable=400000;
+    assert.equal(report({A}).totals.offer,100000);
+    assert.equal(report({A},{aid:{queen:'A',amount:80000,allocated:40000}}).totals.offer,20000);
+    const totals=report({A},{aid:{queen:'A',amount:110000}}).totals;
+    assert.equal(totals.offer,0);
+    assert.equal(totals.committed,110000);
 });

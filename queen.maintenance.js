@@ -50,6 +50,20 @@ function classify(item) {
     return ['routine','minorWear'];
 }
 
+// Same damage assessment for the Queen's early work review and the full
+// Architect report. The caller provides the Census context for this asset.
+function condition(asset, home, soleContainer) {
+    const {type,hits,hitsMax} = asset;
+    const essential = type === 'spawn' || type === 'storage' || type === 'tower' || soleContainer;
+    const loss = decay(asset,home);
+    const minimum = type === 'rampart' ? Math.max(0, loss.amount + 1 - hits) : 0;
+    const item = {essential,fraction:hits/hitsMax,decay:loss,
+        fortification:type === 'rampart' || type === 'constructedWall'};
+    if (item.fortification) item.survivalEnergy = Math.ceil(minimum * REPAIR_COST);
+    [item.priority,item.reason] = classify(item);
+    return item;
+}
+
 function assessRoom(inventory, home, report) {
     const summary = totals();
     const soleContainers = new Set();
@@ -73,17 +87,13 @@ function assessRoom(inventory, home, report) {
             item.reason = 'invalidObservation';
             continue;
         }
-        item.essential = type === 'spawn' || type === 'storage' || type === 'tower' || soleContainers.has(id);
-        item.fraction = hits / hitsMax;
-        item.decay = decay(asset, home);
+        Object.assign(item,condition(asset,home,soleContainers.has(id)));
         if (item.decay) {
             if (item.decay.nextIn === null) summary.missingTimers++;
             summary.decayEnergyPerTick += item.decay.amount * REPAIR_COST / item.decay.interval;
         }
         if (fortification) {
             // Keep a rampart standing through one decay. Its defense target is a separate decision.
-            const minimum = item.decay ? Math.max(0, item.decay.amount + 1 - hits) : 0;
-            item.survivalEnergy = Math.ceil(minimum * REPAIR_COST);
             summary.rampartSurvivalEnergy += item.survivalEnergy;
         } else {
             item.repairHits = hitsMax - hits;
@@ -91,7 +101,6 @@ function assessRoom(inventory, home, report) {
             summary.repairHits += item.repairHits;
             summary.repairEnergy += item.repairEnergy;
         }
-        [item.priority, item.reason] = classify(item);
         summary[item.priority]++;
         if (report.priorities[item.priority]) report.priorities[item.priority].push(id);
     }
@@ -125,4 +134,29 @@ function assess(infrastructure) {
     return report;
 }
 
-module.exports = {assess};
+// Compare the Queen's essential repair queue with observed exposure.
+// A structure needing protection and repairs can serve both objectives.
+function sharedAssets(q,items,current,room) {
+    const maintenance = current(q.realm.maintenance);
+    const exposure = current(q.security && q.security.exposure);
+    const independence = current(q.independence);
+    const queue = independence && independence.infrastructure;
+    const duties = new Set(items.map(p => p.objective));
+    if (room !== q.name || !maintenance || !queue || !exposure || !exposure.hive ||
+        !duties.has('preserveEssentialInfrastructure') || !duties.has('protectRealm')) return null;
+    const local = exposure.hive;
+    const shared = [];
+    let missing = !maintenance.complete || local.unassessed.length || local.unlocated.length ||
+        Object.values(local.missing || {}).some(Boolean) || duties.size > 2;
+    for (const id of queue.urgent.concat(queue.soon)) {
+        const asset = local.structures[id];
+        const repair = maintenance.byId[id];
+        // Exposure indexes only assets near a contact.
+        if (!repair || repair.room !== room) missing = true;
+        else if (asset && asset.exposed) shared.push({id,type:repair.type,priority:repair.priority});
+    }
+    if (shared.length) return {status:'shared',reason:'exposedRepairTargets',shared,partial:!!missing};
+    return missing ? null : {status:'covered',reason:'noExposedRepairTargets',shared};
+}
+
+module.exports = {assess,sharedAssets,condition};

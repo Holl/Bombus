@@ -358,6 +358,7 @@ test('CLAIM lifespan, current damage and spawning work have separate accounting'
     assert.equal(f.departures[0].capabilitiesLost.claim,0);
     assert.equal(f.replacements[0].spawn,'two');
     assert.equal(f.replacements[1].startIn,6);
+    assert.deepEqual(f.spawnAvailability,[{name:'one',free:7},{name:'two',free:0}]);
 });
 
 test('simultaneous replacements obey the Queen start limit and never overlap a spawn',()=>{
@@ -432,4 +433,19 @@ test('a deadline today distinguishes energy shortfall from future demand',()=>{
     assert.equal(second.summary.atRisk,0);
     assert.equal(second.replacements[0].affordableNow,true);
     assert.equal(first.replacements[0].risk,'energyShortfall');
+});
+
+test('relief counts only mobile, cross-trained, active home Bees without changing their duties',()=>{
+    const report=composition([
+        ['a',bee(WORK,CARRY,MOVE),{role:'carpenter',ttl:50}],
+        ['b',bee(WORK,CARRY,MOVE),{role:'upgrader',ttl:50}],
+        ['c',bee(WORK,MOVE),{role:'upgrader',ttl:50}],
+        ['d',bee(WORK,CARRY),{role:'carpenter',ttl:50}],
+        ['e',bee(WORK,CARRY,MOVE),{role:'carpenter',ttl:50,room:'R'}],
+        ['f',bee(WORK,CARRY,MOVE),{role:'upgrader',ttl:50,spawning:true}],
+        ['g',bee(WORK,CARRY,MOVE),{role:'upgrader',ttl:0}]
+    ]);
+    assert.deepEqual(report.relief,{carpenters:1,upgraders:1});
+    assert.equal(report.byAssignment.maintain.population,3);
+    assert.equal(report.byAssignment.upgrade.population,4);
 });

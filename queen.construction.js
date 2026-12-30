@@ -59,6 +59,9 @@ function assessRoom(room, tick, old, next) {
                     item.gained = progress - prior.progress;
                     gain += item.gained;
                     item.lastWorked = item.gained ? tick - 1 : prior.lastWorked;
+                    if (Number.isFinite(item.lastWorked) && !(part.lastWorked >= item.lastWorked)) {
+                        part.lastWorked = item.lastWorked;
+                    }
                 }
             }
             sites[id] = {type, x, y, progress, total, lastWorked:item.lastWorked,

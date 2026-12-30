@@ -2,7 +2,9 @@
 
 A Queen governs her Realm, leads her Colony, builds her Hive and serves the Empress. Her season summarizes her governing priorities.
 
-Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Phase 1B.6e interprets observed tactics. Phase 1B.6f.1 measures defensive endurance and readiness. Phase 1B.6f.2 projects damage and healing. Phase 1B.6f.3 compares asset survival and breach timelines. Phase 1B.6f.4 measures observed tower spending and persistent damage. Phase 1B.6f.5 adds Queen-commissioned comparisons. Automatic staffing changes, seasonal decisions and execution of commitments remain planned work. Existing staffing and seasonal policies remain active.
+The [Bombus roadmap](../ROADMAP.md) tracks the next playable milestone. Phase 1C continues in [Queen governance and response](queen-governance.md). The Queen's persistent record now holds her advisory season. The Census still exposes the original season path.
+
+Phase 1B.1 implements the inventory. Phase 1B.2a adds individual physical assessments. Phase 1B.2b summarizes Colony composition. Phase 1B.2c forecasts workforce losses and replacement demand. Phase 1B.2d monitors activity. Phase 1B.2e profiles CPU and schedules advisory work. Phase 1B.3a inventories resources. Phase 1B.3b reconciles observed energy flows. Phase 1B.3c forecasts economic obligations. Phase 1B.3d estimates protected reserves. Phase 1B.3e reports available surplus and imperial contributions. Phase 1B.4a maps supply chains. Phase 1B.4b measures route performance. Phase 1B.4c estimates transportation demand. Phase 1B.4d diagnoses bottlenecks. Phase 1B.4e recommends hauling staff. Phase 1B.5a indexes Hive infrastructure. Phase 1B.5a.1 extends the inventory across the Realm. Phase 1B.5b assesses structural health and maintenance. Phase 1B.5c forecasts construction workload. Phase 1B.5d compares infrastructure with controller limits and the current Hive layout. Phase 1B.5e compares infrastructure investments against available energy and labor. Phase 1B.6a identifies foreign contacts and tracks encounters. Phase 1B.6b measures current capabilities by contact and owner. Phase 1B.6c measures local defensive capabilities. Phase 1B.6d identifies exposed assets and operations. Phase 1B.6e interprets observed tactics. Phase 1B.6f.1 measures defensive endurance and readiness. Phase 1B.6f.2 projects damage and healing. Phase 1B.6f.3 compares asset survival and breach timelines. Phase 1B.6f.4 measures observed tower spending and persistent damage. Phase 1B.6f.5 adds Queen-commissioned comparisons. Phase 1B.7a adds the Queen's judgment of operational independence. Phase 1B.7b assesses economic health. Phase 1B.7c tests operational resilience. Phase 1B.7d weighs threats across the Realm. Phase 1B.7e ranks local development opportunities. Phase 1B.7f assesses imperial capacity. Phase 1B.7g consolidates the six Queen judgments. Phase 1B.8 adds advisory seasons. The Queen now controls spawning through [1D workforce autonomy](queen-governance.md#1d--workforce-autonomy). Historical quotas are comparison data only.
 
 ## Bombus vocabulary
 
@@ -45,7 +47,7 @@ Queens report local needs and contribution estimates to the imperial treasury. T
 | Scope | Responsibility | Current modules |
 | --- | --- | --- |
 | Imperial | Strategy, swarm coordination and the combined ledger | `empress.js`, `empress.captain.js`, `empress.treasury.js` |
-| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.spawner.js`, `queen.security.js`, `queen.tactics.js`, `queen.defense.js`, `queen.readiness.js`, `queen.sustain.js`, `queen.survival.js`, `queen.scenarios.js`, `queen.exposure.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
+| Realm | Local decisions, spawning, tower defense, construction and workforce analysis | `queen.js`, `queen.independence.js`, `queen.economicHealth.js`, `queen.resilience.js`, `queen.threatSeverity.js`, `queen.developmentPotential.js`, `queen.imperialCapacity.js`, `queen.assessment.js`, `queen.season.js`, `queen.spawner.js`, `queen.security.js`, `queen.tactics.js`, `queen.defense.js`, `queen.readiness.js`, `queen.sustain.js`, `queen.survival.js`, `queen.scenarios.js`, `queen.exposure.js`, `queen.architect.js`, `queen.layout.js`, `queen.availability.js`, `queen.investments.js`, `queen.maintenance.js`, `queen.construction.js`, `queen.workforce.js`, `queen.staffing.js` |
 | Realm economy | The Economist's inventory, flow analysis, forecasts, reserves and contribution assessment | `queen.economist.js`, `queen.flows.js`, `queen.forecast.js`, `queen.reserves.js`, `queen.contribution.js` |
 | Shared tools | Body measurements, observations, scheduling, event access, diagnostics and common operations | `tools.body.js`, `tools.combat.js`, `tools.engagement.js`, `tools.census.js`, `tools.logistics.js`, `tools.scheduler.js`, `tools.events.js`, `tools.activity.js`, `tools.debug.js`, `tools.commonFunctions.js`, `tools.beeFunctions.js` |
 | Shared Logistics | Supply mapping, trip measurements, transport demand and bottleneck evidence | `tools.logistics.js`, `tools.routes.js`, `tools.transport.js`, `tools.bottlenecks.js` |
@@ -66,15 +68,21 @@ For example, Security reports repeated border returns after verified tower fire.
 
 1. `main.js` is the Screeps entry point. It coordinates the tick. The Queen's security module handles immediate tower defense before Census. Each Queen then obtains a current Security report even when the scheduler defers optional analysis.
 2. The shared Census builds an imperial index and one snapshot per Queen. Visible room observations can be shared. Each Queen keeps her own assignments and mutable action queues.
-3. The Scheduler checks whether the Empress needs a strategic review. Each Queen runs her local actions. The imperial Captain dispatches individual swarm Bees.
-4. When CPU permits, shared activity monitoring and Queen assessments run. The treasury reads commitments, asks `queen.contribution.js` to assess each donor, and aggregates the replies. Its work remains advisory.
+3. The Scheduler checks whether the Empress needs a strategic review. Each Queen checks emergency spawning and runs her local actions. The imperial Captain dispatches individual swarm Bees.
+4. When CPU permits, shared activity monitoring and Queen assessments run. The treasury reads commitments, asks `queen.contribution.js` to assess each donor, and aggregates the replies. The [imperial project controls](queen-governance.md#1e3--imperial-contributions) use these assessments to restrict funding. Each Queen makes her remaining Spawn decisions after the review.
 5. Inspect `global.bombus.census.queens[roomName]` for local evidence, `global.bombus.census.treasury` for the imperial report and `global.bombus.scheduler` for timings and skipped tasks. Existing Memory keys and console paths stay the same.
 
 ### Adding a module
 
-Use the governing scope for decisions, analysis and coordination. Use `tools.*` for reusable measurements and common operations. Keep individual role behavior under `bee.*`. Use the module name without the file extension in Screeps imports, for example `require('tools.census')`. Run `node --test tests/*.cjs` from the project root to check behavior and module boundaries.
+Use the governing scope for decisions, analysis and coordination. Use `tools.*` for reusable measurements and common operations. Keep individual role behavior under `bee.*`. Use the module name without the file extension in Screeps imports, for example `require('tools.census')`.
 
 Logistics is a shared tool. The Queen uses `tools.logistics.js` to map supply routes once for the Counselors that need them. Workforce can interpret staffing needs, the Economist can evaluate delivery costs, and the Architect can assess infrastructure. The Queen decides how to respond. Early ground harvesting and ordinary decay can be expected while a container is missing or under construction.
+
+### Testing during development
+
+Run `tests/check` for everyday changes. It checks module boundaries, emergency recovery, Harvester handoffs, energy accounting, protections, seasons and CPU scheduling. Include the area being changed when useful, for example `tests/check tests/routes.cjs`. Use `tests/check --all` for broader changes.
+
+Add a regression test for an observed bug or a failure that could cost a Hive, stall recovery or waste significant energy. Prefer a short scenario that checks the outcome. Use live observations to evaluate strategy and avoid tying tests to the wording of dispatches.
 
 ## Who decides what
 
@@ -149,14 +157,14 @@ Estimate replacement lead time from queue delay, body spawn time, travel and obs
 
 Seasons describe the Queen's main priority. They have no required duration, sequence, controller level, staffing quota or target share of time. An established Queen can remain in Fall indefinitely.
 
-| Season | Enter when | Evidence for leaving |
+| Season and objective | Enter when | Evidence for leaving |
 | --- | --- | --- |
-| Spring | A Queen is establishing or rebuilding an independent economy. Ordinary startup needs are expected. | It can harvest, deliver, replace essential labor and protect the controller without continuing aid. |
-| Summer | An independent Queen is making a significant investment in productive capacity or development. | The investment is complete, no longer worthwhile or displaced by a higher priority. |
-| Fall | An established Queen can sustain obligations and has no major growth project demanding priority. Routine upgrades and repairs continue. | A worthwhile growth project becomes the priority, or a serious disruption requires recovery. |
-| Winter | A credible failure threatens survival or forces emergency priorities. Examples include loss of the only viable supply chain or imminent controller downgrade without adequate coverage. | Evidence shows essential services and replacement capacity have recovered. Reassess the appropriate season directly. |
+| Spring · Establishment | The Queen is establishing or rebuilding local supply. An independent Hive using direct Worker deliveries is still in Spring. | Usable Storage comes online and the Queen starts centralizing supply. |
+| Summer · Economic expansion | The Hive is switching to centralized distribution or is actively developing productive capacity. | The handoff has settled and significant development is quiet, or a higher priority intervenes. |
+| Fall · Computational efficiency | The independent Hive has working centralized supply, balanced or surplus income and no major expansion underway. | Significant expansion resumes, supply needs rebuilding or survival takes priority. |
+| Winter · Survival | A credible failure threatens survival or forces emergency priorities. Examples include loss of the only viable supply chain or imminent controller downgrade without adequate coverage. | Evidence shows essential services and replacement capacity have recovered. Reassess the appropriate season directly. |
 
-Evaluate urgent risk first, then independence, then active development. Fall is the normal steady state. A contained invader, a single deficit tick or an imperial order cannot determine a season by itself. A Queen losing visibility into one remote should retain its last supported assessment with reduced confidence unless other evidence warrants a change.
+Evaluate urgent risk first, then independence and distribution, then active development. Fall is the long-term opportunity to maintain production and essential services while reducing CPU use. A contained invader, a single deficit tick or an imperial order cannot determine a season by itself. A Queen losing visibility into one remote should retain its last supported assessment with reduced confidence unless other evidence warrants a change.
 
 Enter emergencies promptly. Require sustained evidence for recovery and ordinary transitions. Record the previous season, current season, start tick, reason and evidence. Allow an unknown assessment while gathering information on an established Queen. Avoid treating a Memory reset as the founding of a new Realm.
 
@@ -173,7 +181,7 @@ An offer is available for consideration. A commitment reserves a portion of that
 1. Capture a read-only inventory and explain missing observations. Identify sources by ID and associate every active route with its Queen.
 2. Add measured flows, replacement forecasts and a readable report. Compare recommendations against the existing staffing policy without changing it.
 3. Compute the Queen's proposed season independently. Show differences from the legacy phase and explain each transition.
-4. Before enabling decisions, separate imperial mission status from season. The current Empress uses fall in the expand-to-sack workflow. The Queen also gates carpenters, scouting, capture and remote spawning on phase. Test each dependency separately so a transition to Fall cannot silently abandon productive remotes.
+4. Keep imperial mission status separate from season. The legacy Empress uses an order named `fall` in the expand-to-sack workflow. The seasonal objective has no effect on that order, staffing or remote assignments.
 5. Enable one measured policy change at a time. Compare throughput, idle time, replacement gaps, CPU and recovery against the baseline. Preserve a rollback point.
 
 ### Scenarios to prove
@@ -272,7 +280,9 @@ Each group reports `population` (spawned plus spawning), `spawned`, `spawning`, 
 
 `capabilities` sums physical potential across spawned members. `allocated` reports dedicated harvesting power, hauling capacity, Drone distribution capacity and upgrading power. For example, a Worker with one WORK and one CARRY part adds 2 potential harvest power and 50 cargo capacity. When assigned to haul from a source, she adds 50 to its allocated haul capacity and zero to its allocated harvest power. See `byAssignment.maintain.capabilities` for alternative uses of Carpenter labor.
 
-Assignments describe intended work. They do not guarantee a valid target, delivery or useful output. See 1B.2d for observed activity. Energy accounting remains future work.
+`composition.homeServices` counts mobile, capable Bees at home whose roles support a local restart, controller upkeep or repairs. A Starter can appear in both the restart and controller counts. A local Worker with a source assignment can upgrade between deliveries. Only Carpenters currently have a local repair duty. Spawning Bees contribute to none of these counts.
+
+Assignments describe intended work. They do not guarantee a valid target, delivery or useful output. See 1B.2d for observed activity and 1B.3b for measured energy flows.
 
 ## 1B.2c — Lifecycle forecasting
 
@@ -434,6 +444,7 @@ The report's tick is the closing observation. `last.tick` is the action tick. Ac
 - `spend` breaks down spawning, building, repairs, upgrading and tower attacks or healing. A new active spawn is charged its Bee's body cost once. Repairs and upgrades use energy spent. Building falls back to progress when the event lacks an energy cost, which can overstate boosted work. Tower attacks and heals use the standard action cost.
 - `operatingNet` equals harvested plus imports minus exports and spending. The Economist estimates ground decay by rounding up each opening energy pile divided by ENERGY_DECAY, following the [Screeps engine](https://github.com/screeps/engine/blob/master/src/processor/intents/energy/tick.js). Same-tick pickups and drops can affect the actual amount.
 - `net` subtracts `decayEstimate` from operating net. `stockChange` is the difference between inventory totals. `unexplained` equals stock change minus net. A negative difference alone cannot establish decay. Untracked transactions, link losses, decay estimation errors, passive regeneration and changes in Bee ownership can all affect the balance.
+- `homeStockChange` measures the change in the combined home spawn and extension pool, Storage and home containers. A transfer between those stores cancels out. Drops, cargo, remote stores, towers and terminals remain outside this measure. The reserve report separately checks which stores the Colony can use.
 
 ### Coverage and trends
 
@@ -469,7 +480,7 @@ The cumulative windows cover now, 100, 500 and 1,500 ticks. Never sum these over
 
 ### Income scenario
 
-After at least 100 consecutive observations, use up to 1,500 ticks of measured rates. Remove historical spawning from spending before applying future replacement costs. Exclude imports, exports and unexplained gains. Carry forward negative average unexplained changes and estimated ground decay.
+After at least 100 consecutive observations, `rate` uses up to 1,500 ticks of measurements. `recentRate` applies the same calculation to the latest 100 ticks. Remove historical spawning from spending before applying future replacement costs. Exclude imports, exports and unexplained gains. Carry forward negative average unexplained changes and estimated ground decay.
 
 ```text
 running costs = average spent - average spawn spending
@@ -521,7 +532,7 @@ Funding above the target alone does not establish surplus. Check forecast covera
 
 ## 1B.3e — Available surplus and imperial contributions
 
-The Empress can inspect a donor-by-donor report after the Queen assessments finish. The report has no effect on room actions or imperial orders. It makes no pledges and sends no resources. The Scheduler can skip the treasury task on a busy tick. Each fresh Census starts without a treasury, so no old balance carries forward.
+The treasury provides the initial financial ceiling. For the final Queen judgments and Empire-wide summary, see [Imperial capacity](#1b7f--imperial-capacity). The report itself makes no pledges. The [1E.3 treasury controls](queen-governance.md#1e3--imperial-contributions) handle commitments and project spending. The Scheduler can skip the treasury task on a busy tick. Each fresh Census starts without a treasury, so no old balance carries forward.
 
 ```js
 JSON.stringify(global.bombus.census.treasury.totals)
@@ -534,15 +545,22 @@ global.bombus.scheduler.tasks.treasury
 
 ### What a Queen can offer
 
-The initial policy asks what existing energy could support a project after protecting the Hive. It assumes no future income for this calculation. It counts the full 1,500-tick replacement scenario once plus remaining site construction, ordinary repairs and tower refill. It excludes unscheduled fortification targets. It never adds overlapping windows or subtracts projected operating costs again.
+A Queen keeps at least **50,000 energy** after essential local bills when backing imperial commitments. This initial floor includes the recovery reserve from 1B.3d. A larger recovery requirement takes precedence. The Queen can still consider local investments while building up to 50,000. Falling short of that figure alone does not signal a local emergency.
+
+The calculation uses existing energy and assumes no future income. It counts the full 1,500-tick replacement scenario once plus essential construction, survival repairs and tower refill. Routine projects stay in the local investment forecast. It excludes unscheduled fortification targets. It never adds overlapping windows or subtracts projected operating costs again.
 
 ```text
-local = replacements + construction + repairs + tower refill
-capacity = max(0, min(movable, eligible - reserve - local))
-available = max(0, capacity - outstanding commitments)
+local = replacements + essential construction + essential repairs + tower refill
+contributionFloor = max(50000, reserve)
+localCapacity = max(0, min(movable, eligible - local - reserve))
+imperialCapacity = max(0, min(movable, accessibleStorage - local - contributionFloor))
+available = max(0, localCapacity - outstanding commitments)
+offer = max(0, min(100000, imperialCapacity) - outstanding commitments) if safety checks pass
 ```
 
-The movable limit keeps spawn and extension energy local. An incomplete inventory, unknown replacement obligations, unknown site progress or unreliable ledger suppresses the reported available amount. The report shows a local shortfall separately from an unfunded pledge.
+The [1E.1 allocation policy](queen-governance.md#1e1--energy-allocation) caps new offers plus outstanding commitments at 100,000 per Queen. Existing larger pledges remain in force and actual backing is checked against the full balance. The movable limit keeps spawn and extension energy local. An incomplete inventory, unknown replacement obligations, unknown site progress or unreliable ledger suppresses the reported available amount. The report shows a local shortfall separately from an unfunded pledge. Existing pledges that exceed imperial capacity trigger review and remain on the ledger.
+
+For example, with 65,000 in accessible Storage, 5,000 in essential local bills and 4,000 already pledged to establish a new Colony, a Queen can offer up to 6,000 more. The Architect's investment estimates use the Queen's local balance (`available`). The Empress sees the smaller `offer`. Both draw on the same stock.
 
 The Queen's `offer` can be lower than her arithmetic `available` amount. The initial policy withholds offers during recovery, a home or visible mining-room threat, an unknown or imminent controller downgrade (100 ticks), replacement risk, a projected reserve breach or an accepted spawn awaiting confirmation. The Queen also needs at least 100 consecutive samples, positive recurring income after workforce maintenance, a productive local supply route, movable energy and evidence of a home delivery. See `reasons` for every applicable hold.
 
@@ -592,7 +610,7 @@ Ground harvesting and some decay are expected before a container is completed. A
 
 ### From source to consumer
 
-Workers and remote Workers carry energy toward home refill targets. Collectors prefer storage when it has space. Drones distribute from storage. `carriers` separates the usual destination from the Bee's remembered target at Census time. `sinks` lists refill structures, storage, construction sites, the controller and relevant Bee groups. These are possible paths. See the performance report below for observed trips.
+Workers refill directly in Spring. When Storage opens, they finish reserved refills, cover demand until a Drone is active and deposit spare loads into Storage. Collectors prefer Storage when it has space. Remote Workers continue direct delivery. Drones distribute from storage. `carriers` separates the usual destination from the Bee's remembered target at Census time. `sinks` lists refill structures, storage, construction sites, the controller and relevant Bee groups. These are possible paths. See the performance report below for observed trips.
 
 Only the home and administered, visible, uncontested, unowned remote rooms supply source measurements. `rooms` records unavailable routes as unseen, owned or disputed. `unresolved` preserves unmatched Bee assignments. Scouted rooms alone never establish a supply route. Container comparisons use runtime memory only.
 
@@ -633,7 +651,7 @@ Each source has independent 100- and 1,500-tick estimates. Check `samples`, `rou
 - `requiredCarry = minedPerTick × cycleTicks`. A positive `carryGap = requiredCarry − availableCarry` indicates a theoretical shortfall at full loads. A negative gap indicates spare capacity under the same assumptions. Neither is a spawn order.
 - `maxCycleTicks = availableCarry / minedPerTick` gives the longest average cycle the current fleet could sustain at full loads. This is available even before the first trip closes if production is positive. Without a measured cycle, required capacity and the gap stay null.
 - `fullLoadPerTick` estimates throughput at full loads and the observed average pace. Compare with actual `deliveredPerTick` and `loadFactor`. Different Bee speeds and destinations can make that average imprecise.
-- `destinationOpen` reports current refill demand or accessible storage space for an assigned Collector. An unknown storage reading can leave it null. The Hive's `refillFree` is shared across routes. When destinations are full, a theoretical gap alone cannot justify more hauling.
+- `destinationOpen` reports current refill demand or accessible storage space for an assigned Worker or Collector. An unknown storage reading can leave it null. The Hive's `refillFree` is shared across routes. When destinations are full, a theoretical gap alone cannot justify more hauling.
 
 Example: at 10 energy per tick, 200 assigned capacity supports a 20-tick cycle. An 80-tick cycle requires 800 capacity, leaving a gap of 600. The diagnosis below uses this gap alongside delivery and pickup evidence.
 
@@ -672,7 +690,7 @@ Object.entries(global.bombus.census.queens.E24S3.staffing.sources)
     .map(([id, r]) => [id, r.role, r.legacyTarget, r.team.active, r.action, r.target, r.reason])
 ```
 
-Each visible source has a proposed role (Worker, Collector with local storage, or remote Worker), the live policy quota and a team breakdown. `assigned` includes spawning and disabled Bees. `active` counts mobile carriers. `pendingCarry` is expected unboosted capacity at birth. `horizonCarry` projects capacity after pending births and all known departures in the lifecycle horizon, without allowing for travel. `team.next` gives the earliest departing mobile Bee and the lifecycle timing estimate for replacing her original design. Missing profiles or lifetimes prevent a firm recommendation.
+Each visible source has a proposed role (Worker, Collector with local storage, or remote Worker), the historical staffing target and a team breakdown. `assigned` includes spawning and disabled Bees. `active` counts mobile carriers. `pendingCarry` is expected unboosted capacity at birth. `horizonCarry` projects capacity after pending births and all known departures in the lifecycle horizon, without allowing for travel. `team.next` gives the earliest departing mobile Bee and the lifecycle timing estimate for replacing her original design. Missing profiles or lifetimes prevent a firm recommendation.
 
 | Action | Interpretation |
 | --- | --- |
@@ -684,7 +702,7 @@ Each visible source has a proposed role (Worker, Collector with local storage, o
 | `review` | Inspect production, movement, overlapping departures or body feasibility before changing staff. |
 | `observe` | Wait for better evidence. A same-tick accepted spawn defers new recommendations for its role until its assignment is visible. |
 
-For measured routes, divide required carrying capacity by observed load factor in each usable window. Round the larger result up. The long baseline requires at least 300 ticks of mining and route coverage and two completed trips. Retirement also requires recent trips, current production and no recorded endpoint waits or fallback. Reassess after each change. A closed Hive alone cannot justify letting a Bee expire.
+For measured routes, divide required carrying capacity by observed load factor in each usable window. Round the larger result up. The long baseline requires at least 300 ticks of mining and route coverage and two completed trips. Natural attrition advice also requires recent trips, current production and no recorded endpoint waits or fallback. The Queen separately evaluates [early retirement of Spring Workers](queen-governance.md#1f1a--retiring-surplus-spring-workers) using each Collector’s own completed cycles. Reassess after each change. A closed Hive alone cannot justify letting a Bee expire.
 
 `target` counts mobile carriers after the proposed step. A null target leaves the decision open. Compare `deltaFromLegacy` against the quota, which ignores phase, recovery and remote authorization gates. `nextDecision` refers only to the earliest departure. `counts` includes the separate storage distribution leg when present.
 
@@ -822,7 +840,7 @@ global.bombus.census.queens.E24S3.investments.hive.nextLevel
 
 The CPU scheduler can defer this assessment when inputs or headroom are missing. It reuses the current census without another room scan or path search.
 
-- `funding.uncommitted` starts with movable energy left after protected reserves, home obligations and imperial commitments. Subtract remaining remote construction, remote repairs and rampart survival energy once to get `margin`. Future income is shown separately. Check `holds` for risks even with a positive balance. Incomplete coverage or invalid finances leave the margin unknown.
+- `funding.uncommitted` starts with movable energy left after protected reserves, home obligations and imperial commitments. Subtract optional home work, remaining remote construction, remote repairs and rampart survival energy once to get `margin`. Future income is shown separately. Check `holds` for risks even with a positive balance. Incomplete coverage or invalid finances leave the margin unknown.
 - `hive.units` prices one structure per type with open controller capacity. `hive.layout` groups missing planned tiles by type and flags occupancy, boundary and quota issues. `hive.nextLevel` prices the entire additional quota per type at the next controller level. Each scenario starts from the same balance. They can overlap. A positive `marginAfter` says nothing about placement or priority.
 - `remotes[room].estimates` uses the same Realm balance and the Bees physically in that room. Unseen rooms retain observation status with no estimate.
 - `workTicks` assumes all local build power works continuously with energy supplied. `extraTicksAtPace` uses the last 100 ticks of observed progress during active construction. Both cover only the added work. An idle queue supplies no measured ETA.
@@ -1006,12 +1024,296 @@ The baseline fires every ready tower immediately. The alternative withholds sele
 - `horizon` defaults to 25 ticks and accepts 1–100. Offsets start at zero. `arrivalIn` defaults to zero and must precede the end. Capability inputs are nonnegative whole numbers up to 1,000,000.
 - Check `status` before reading results. Only `projected` contains a comparison. The Queen admits at most four requests per tick including invalid questions. CPU exhaustion or critical bucket conditions return `deferred` without queueing work. Missing or stale reports, unavailable rooms and invalid inputs produce explicit statuses.
 
-## Remaining governance roadmap
+## 1B.7a — Operational independence
 
-| Phase | Authority | Question |
-| --- | --- | --- |
-| 1B.7 — Realm health and threat severity | Queen | How consequential is the projected loss across my Realm? |
-| 1B.8 — Seasonal assessment | Queen | Which season best describes my circumstances? |
-| 1C — Governance and response | Queen | Which further assessments, priorities, policies and orders are justified? |
+Can the Queen sustain essential operations without continuing imperial help? The Queen weighs current Counselor reports in `queen.independence.js`. She issues no orders, changes no seasons and spends no energy. The 50,000 energy contribution floor belongs to the treasury and has no bearing on this judgment.
+
+Inspect one Queen and the cost of her assessment in the Screeps console.
+
+```js
+global.bombus.census.queens.E24S3.independence
+global.bombus.scheduler.tasks['E24S3/independence']
+```
+
+| `status` | Interpretation |
+| --- | --- |
+| `dependent` | The Queen has no active Spawn or insufficient capacity for a Starter. This is the first confirmed need for outside help the assessment recognizes. The Imperial Census lists owned rooms without a Spawn separately. |
+| `fragile` | At least one observed risk threatens continuity. Check `reasons` for the details. A Queen rebuilding with a Starter can be fragile while she restores regular supply. |
+| `unknown` | Evidence is incomplete and no stronger finding is available. A runtime reset can produce this result while history accumulates. |
+| `independent` | The available evidence supports continued operation at the observed pace. The Queen can still have little or no energy to offer the Empress. |
+
+Confirmed risks take precedence over gaps in coverage. The report lists risks first and missing evidence last. Missing or mismatched report ticks preclude combining observations. The Scheduler runs the assessment after core actions when fresh route, reserve and maintenance reports are available and the CPU budget permits. A skipped task leaves the report absent for that tick. No previous verdict carries forward in Memory.
+
+### What the Queen weighs
+
+- **Supply.** At least one capable home route needs measured Harvester production and a traced refill, either directly or through Storage and a Drone. Ground pickups count. The Queen uses up to 1,500 ticks of history and needs at least 100 consecutive economic samples. A remote delivery or imported energy alone cannot establish local supply. No recorded delivery with a full spawn pool, a short route history or a missing distribution history is inconclusive. An empty source awaiting regeneration can also leave production unproven.
+- **Recovery.** The Economist estimates the cost of a Starter and any additional specialists. A shortfall puts recovery at risk. A larger precautionary target during warm-up alone cannot establish fragility. Temporary busyness or low energy differs from a blocked Spawn. [The game engine can replenish Spawn energy](https://github.com/screeps/engine/blob/master/src/processor/intents/spawns/tick.js#L39-L42).
+- **Replacements.** The Queen checks local Harvesters, Workers, Collectors, Drones and Upgraders, plus Carpenters when essential repairs are urgent or due soon. She preserves Workforce's queue timing and compares each projected balance with the recovery reserve after excluding inaccessible stock and adding back earlier nonessential replacement bills. `firstRisk` and `firstShortfall` identify the first affected Bees. The recurring check compares the cost of those roles per tick with observed income after running costs, excluding imports. It assumes current spending continues. It does not charge those costs twice.
+- **Controller.** A missing capable local Bee or a downgrade within the Workforce horizon (normally 100 ticks) raises a risk. An unknown timer leaves an evidence gap. Capability does not establish that a Bee will reach the controller in time.
+- **Infrastructure.** The Queen checks the Architect's urgent and soon queues for essential Hive assets. Urgent damage raises a risk even with a Carpenter present. An uncovered upcoming essential repair also raises a risk. Ordinary wear and individual remote repairs do not automatically threaten local independence.
+
+## 1B.7b — Economic health
+
+Can the Realm sustain current spending and rebuild its reserves? A Queen may be operationally independent while spending more than she earns. She may also earn more than she spends while a replacement due tomorrow puts her recovery reserve at risk. The Queen weighs these findings in `queen.economicHealth.js` after the treasury reconciles outstanding pledges.
+
+```js
+global.bombus.census.queens.E24S3.economicHealth
+global.bombus.scheduler.tasks['E24S3/economicHealth']
+```
+
+| `status` | Interpretation |
+| --- | --- |
+| `surplus` | The Realm earns more than its running costs and ongoing Colony replacement needs. |
+| `balanced` | The difference is smaller than one energy over the observed period. |
+| `deficit` | Recurring spending exceeds income. Current funds still cover the tested obligations through the forecast horizon. |
+| `strained` | The Queen cannot protect recovery funds and outstanding pledges now, at a replacement deadline or at a forecast checkpoint. Check `income.status` to see whether current operations can replenish the balance. |
+| `unknown` | History, ledger, coverage or projections are missing, invalid or incomplete. |
+
+### Reading the judgment
+
+- **Income** is in energy per tick. `income.net` uses the Economist's operating rate less the average cost of replacing the whole active Colony. Imports, exports, unexplained gains and past spawn purchases do not enter that rate. The Queen compares up to 1,500 samples with the latest 100. `recentBalanceChanged` means the two windows classify income differently. They overlap and describe the same period until sample 101.
+- **Stores** show measured changes per tick. `stores.home` tracks home stock, `recentHome` its shorter trend and `realm` all observed stock. Imports and exports can move those balances. A Queen earning 3 energy per tick whose containers are full can report `surplus` with `homeStockNotGrowing`. Energy accumulating on the ground does not raise her home balance.
+- **Funding** uses energy amounts. `margin` starts with eligible stock after the recovery target and outstanding commitments. `projected` shows that margin at 100, 500 and 1,500 ticks using scheduled bills and the longer operating rate. `firstDeadlineGapIn` gives the earliest replacement that dips below protection, including a gap between checkpoints. Zero means due now. Null means none found. Each projection already deducts scheduled replacements, so the Queen does not deduct average replacement costs again.
+
+The projection assumes the measured harvest can be delivered and retained, and that current non-spawn spending continues. A positive projected margin cannot guarantee capacity, timely hauling or safe delivery. The treasury separately checks whether current stock can cover essential construction and repairs, pledges and the 50,000 energy contribution floor. Falling below that floor alone leaves the economic judgment unchanged.
+
+This assessment issues no orders, changes no season and makes no pledges. It adds one scalar to each existing flow sample and requires no new room scans or persistent Memory. If the Scheduler defers the treasury or the assessment, the current Queen snapshot has no economic judgment. The next successful run uses fresh evidence. At least 100 consecutive observed intervals are needed after a reset or gap.
+
+## 1B.7c — Operational resilience
+
+Which interruptions can this Queen absorb? She tests one disruption at a time over the Workforce horizon, currently 100 ticks. Every case starts from the same snapshot. The report estimates what would happen if the Colony continued its current work without transfers, emergency hiring or new instructions. It makes no changes to orders, commitments or seasons.
+
+Inspect the result and the limiting cases separately in the Screeps console.
+
+```js
+global.bombus.census.queens.E24S3.resilience.status
+global.bombus.census.queens.E24S3.resilience.reasons
+global.bombus.census.queens.E24S3.resilience.home
+global.bombus.census.queens.E24S3.resilience.remotes
+global.bombus.census.queens.E24S3.resilience.drone
+global.bombus.census.queens.E24S3.resilience.spawns
+global.bombus.census.queens.E24S3.resilience.controller
+global.bombus.census.queens.E24S3.resilience.noHarvest
+global.bombus.scheduler.tasks['E24S3/resilience']
+```
+
+| `status` | What it means for this horizon |
+| --- | --- |
+| `resilient` | The tested interruptions leave alternate service and enough energy to preserve the recovery reserve. |
+| `buffered` | The Queen can cover the modeled interruption, but needs time or savings to do it. A sole Spawn with no imminent replacement is one example. An existing fragility also limits the assessment to this level at best. |
+| `exposed` | A case runs short of usable energy, misses a replacement start or leaves the controller without timely coverage. A blocked Starter or loss of all proven local supply already exposes the Queen. |
+| `unknown` | The underlying assessments, observations or timings do not support a judgment. |
+
+The headline takes the worst finding across the baseline and individual interruptions. `reasons` identifies the affected cases. A predicted shortfall describes a hypothetical event. A Queen can be independent today and exposed to a future interruption.
+
+### Interruptions
+
+- **Home route.** Remove the source's measured income and the energy in containers served exclusively by that route. A shared container stays accessible if another capable hauler can reach it. A ground route can still supply energy, but its dropped piles never enter opening funds.
+- **Remote room.** Remove the combined income of the Queen's assigned sources in that room. Remote income needs assigned harvesting power, mobile hauling and observed delivery. Remote stock never backs immediate recovery. Another Queen's mining income cannot fill this gap.
+- **Drone.** Remove one active Drone. Losing the last one cuts access to Storage and containers served only through Collectors. The Queen still counts direct Workers and their accessible containers. Continuing income requires observed direct refills. A surviving Drone establishes a backup, though one Drone may be unable to sustain the previous throughput.
+- **Spawn.** Pause new starts at one active Spawn. Each alternative uses the Workforce report's opening availability, the existing deadlines and body production times. The Queen can start at most one Bee per tick. A Spawn can start again on the return tick. The test assumes unchanged travel estimates and checks the full replacement schedule, including discretionary Bees. Check `missed`, `dueIn` and `startIn` to see which job would slip.
+- **Controller.** Remove one capable local Bee from controller duty. Another capable Bee provides coverage. Without a backup, the downgrade timer determines whether the Queen can wait for service to resume.
+
+### Energy and endurance
+
+`baseline` uses the same conservative funding model as the route and Drone tests. Compare each case with that baseline to distinguish existing pressure from the added disruption. `remainingRoutes` counts proven home delivery routes. `opening` deducts outstanding imperial commitments and newly inaccessible stock once. The recovery target is the Economist's operational reserve. The 50,000 contribution floor does not enter these tests.
+
+`rate` credits measured mining on supported routes and deducts ongoing non-spawn spending and unexplained losses. Estimated ground decay can consume the remaining harvest, but cannot drain stored energy. The calculation assumes continuing routes can deliver their credited output. It does not model path changes, changing storage capacity or reassignment.
+
+`due` sums the scheduled replacements through the horizon. The Queen checks the balance at every deadline and at the end. `minimum` is the lowest balance before protecting the recovery target. A negative value means unpaid demand. `firstGapIn` gives the first tick with insufficient energy, including zero for an immediate gap. Null means the scenario stayed funded through the tested horizon.
+
+`noHarvest` separately stops all new harvest for up to 1,500 ticks while current stores remain accessible. The Queen uses the same scheduled bills and ongoing spending. This longer estimate does not lower the headline rating. Like the Economist's forecast, it assumes one replacement per active Bee and no second generation.
+
+The Scheduler runs this assessment only with current independence, economic health and transportation reports. It can defer the work under CPU pressure. A skipped report is absent for that tick. No extra room scans, pathfinding, persistent history or per-tick simulation are required.
+
+## 1B.7d — Threat severity
+
+How consequential is the danger to this Realm? Security reports contacts, tactics, exposure and survival forecasts. The Queen weighs the likely impact using her current economic health and resilience reports when available. She can recognize an immediate threat to the Hive while economic history is still warming up.
+
+```js
+global.bombus.census.queens.E24S3.threatSeverity.status
+global.bombus.census.queens.E24S3.threatSeverity.reasons
+global.bombus.census.queens.E24S3.threatSeverity.rooms.E24S3
+global.bombus.scheduler.tasks['E24S3/threatSeverity']
+```
+
+| Status | Interpretation |
+| --- | --- |
+| `clear` | All assigned rooms are visible and there are no current contacts or retained warnings. |
+| `unknown` | Coverage is missing and there is no stronger finding. |
+| `watch` | A contact is present or a possible tower drain warrants attention. |
+| `serious` | A key structure or controller is in reach, a controller attack was observed, a loss or breach is projected, or recent tactics indicate consequential pressure. |
+| `critical` | Security projects loss of the only Spawn or a local supply failure that would introduce or advance an energy shortfall. The tested support still loses the asset and no earlier interception is projected. |
+
+The Realm takes the highest status among its rooms. Each room lists `findings` with evidence and `gaps` for missing assessments. A confirmed danger remains visible when another room is unseen or a scenario is deferred. Check `complete` for gaps and `reasons` for a summary. Presence alone establishes neither hostile intent nor allegiance.
+
+### How the Queen weighs the evidence
+
+- **Survival.** The Queen uses Security's current fixed-position horizon of 25 ticks. A finding's `inTicks` is the unassisted deadline. `supportedIn` shows the deadline under exclusive repair or healing. Null can mean survival through the horizon or unavailable support data, which adds a gap. The separate `race` compares focused fire with the unassisted deadline. A same-tick elimination can still cost the asset. An unknown race gives no assurance of interception. These alternatives can compete for the same towers, so even an individually preventable loss remains serious.
+- **Operational impact.** A single remaining assigned Harvester or hauler links a threatened Bee to the home route interruption. A capable last Drone links to the distribution interruption. The Queen compares the 100-tick interruption against the existing baseline from the current snapshot. The outage is a stress test starting now, independent of the combat deadline. The loss of one remote miner can be serious. Its room-wide outage estimate provides context only.
+- **Tactics.** A suspected tower drain remains on watch between border visits while Security retains the evidence. It becomes serious when documented shot expenditure coincides with a deficit or strained funding. This is a warning about affordability. It does not prove intent or causation. The Queen never charges that energy twice. Recent diversion, harassment and supported attacks carry their original confidence and warrant serious attention.
+
+The Scheduler can defer the assessment for CPU budget. A skipped verdict is absent for that tick. The Queen issues no orders, changes no targeting, sets no season and writes no persistent history. Neighboring territory outside the Realm remains the Empress's responsibility.
+
+## 1B.7e — Development potential
+
+Which improvements could benefit the Realm, and which can the Queen reasonably consider now? The Queen compares the Architect's investment estimates with independence, economic health, resilience, threat severity and current imperial priorities.
+
+```js
+global.bombus.census.queens.E24S3.developmentPotential
+global.bombus.census.queens.E24S3.developmentPotential.best
+global.bombus.census.queens.E24S3.developmentPotential.projects
+global.bombus.scheduler.tasks['E24S3/developmentPotential']
+```
+
+| Status | Interpretation, in precedence order |
+| --- | --- |
+| `unknown` | An assessment or observation is incomplete. Check `reasons` and `gaps`. |
+| `ready` | At least one project passes the current checks. `best` is the first ready alternative. |
+| `deferred` | A priced opportunity needs better conditions. Check Realm-wide `holds` and each project's `reasons`. |
+| `underway` | Existing sites remain. Check each room's progress, including stalled work. |
+| `review` | Placement, costs, controller limits or route benefits still need investigation. |
+| `steady` | No immediate opportunity or open work surfaced in the assessed categories. |
+
+### How the Queen compares projects
+
+- **Timing.** Recovery, an exposed operation, deficit or strained finances, urgent repairs and serious or critical threats hold discretionary projects. A watched visitor alone does not. The initial imperial policy defers optional growth across the Empire during a live attack mission and locally for a Queen carrying a capture order. Scouting and the legacy season labels do not impose that hold.
+- **Funding.** Each alternative starts with the same investment margin after bills, recovery reserves and existing pledges. A 6,000 margin can cover either a 5,000 Tower or a 3,000 Extension individually. Only one is named `best`. Adding the alternatives together would overcommit the Queen. The 50,000 contribution floor applies to new imperial offers. Local work requires enough remaining funds, income for added decay, local build power and an empty local construction queue.
+- **Ranking.** Ready options come first. The initial preference by type is Spawn redundancy, Towers, Storage, Extensions, pickup containers, then roads. Within each type the Queen prefers the lower total cost. The Hive template groups missing tiles by type. Occupied, out-of-room, over-quota and unplanned sites need review. The existing template ends at controller level four. Open slots beyond it provide ideas for review. `nextLevel` lists future unlocks separately and never qualifies for `best`.
+- **Supply routes.** Ordinary ground pickup remains acceptable. For a ground source in the Hive or a visible remote, a container becomes a candidate after at least 100 consecutive stocked ticks with positive measured mining and a hauling or movement bottleneck. It can buffer energy while haulers travel. It cannot fix insufficient throughput by itself. Existing containers and construction sites suppress duplicate proposals. `studies` flags movement problems and measured cycle savings needed after a carrier departure. Road cost and speedup depend on terrain and route design.
+- **Limits.** Ready means worth considering under these assumptions. Build power gives an optimistic work time. The assessment does not check terrain, choose coordinates, reserve resources, place sites, change Bee assignments or determine a season. The Scheduler can skip this report under CPU pressure or when its inputs are absent. It adds no persistent history, room scans or pathfinding.
+
+## 1B.7f — Imperial capacity
+
+What can I safely offer the Empress while continuing to serve my Realm? Each Queen gives a current judgment. The Empress receives a compact summary of the Queens, including those who may need assistance. All energy remains at its donor Hive.
+
+```js
+global.bombus.census.queens.E24S3.imperialCapacity
+global.bombus.census.imperialCapacity.byQueen
+global.bombus.census.imperialCapacity.totals
+global.bombus.census.imperialCapacity.spareSpawns
+global.bombus.census.imperialCapacity.review
+global.bombus.census.imperialCapacity.missing
+```
+
+| Queen status | Meaning |
+| --- | --- |
+| `available` | The Queen can propose a new energy pledge. |
+| `noSurplus` | Checks passed but there is no additional energy to offer. An idle Spawn or an existing commitment may still be usable. |
+| `withheld` | A safety or funding concern prevents a new offer. |
+| `review` | Outstanding pledges need reconciliation. Their balances remain on the ledger. |
+| `unknown` | Evidence is incomplete or invalid. New offers and usable pledged balances are zero until reassessment. |
+
+### How much is safe?
+
+The Queen compares three independent limits and takes the smallest whole energy amount.
+
+1. **Treasury.** The treasury offer already protects home obligations, current pledges and the larger of 50,000 energy or the recovery target. The imperial band caps total new and already pledged energy at 100,000. All previous safety holds still apply.
+2. **Realm.** Protect essential remote repairs and rampart survival costs too. Optional remote construction stays in the investment comparison. Limit backing to accessible Storage above the floor after essential bills. Outstanding pledges have first claim on that backing.
+3. **Interruption.** Keep the operational recovery target intact through the worst individual supply interruption from 1B.7c. Compare the baseline, home routes, remote rooms and Drone scenarios separately. Each minimum already accounts for pledges. Assume donated stock could come from the supply that remains accessible. The longer total harvest shutdown is a separate endurance estimate.
+
+For example, start with 65,000 energy, 5,000 in home bills and 4,000 already pledged. The treasury ceiling is 6,000. Another 2,500 in Realm costs brings the ceiling to 3,500. If the tightest route interruption leaves only 1,200 above recovery, the Queen offers 1,200. A proposed local improvement remains optional. When available, `alternative.offerAfterCost` shows the effect of spending its base cost first, holding all other assumptions fixed.
+
+Fragility, dependence, strained or deficit finances, exposed operations, insufficient recovery funds and serious or critical threats can suspend an otherwise positive offer. The investment decision to pause for an imperial attack or capture mission leaves imperial capacity available for that mission, subject to the same safety checks.
+
+### Reading the Empress's summary
+
+- `offer` is additional potential funding. `confirmedFree` is the safe portion of already pledged energy still awaiting assignment. Allocated energy stays assigned. The treasury and capacity totals describe the same stock at different stages of assessment. Never add those reports together.
+- `localShortfall` measures missing energy for Realm bills and recovery before imperial claims. A Queen just below 50,000 can have zero local shortfall. The Queen's `floorGap` measures the gap to the contribution floor after bills and pledges. Her `backingGap` measures the portion of outstanding pledges without safe backing.
+- `spareSpawns` lists Queens with an idle active Spawn that can pause new starts for the Workforce horizon (currently 100 ticks) without missing a replacement. An accepted start or a safety hold suppresses this signal. The 50,000 floor alone does not. No Spawn time is pledged. An actual mission must check body cost and timing.
+- The Scheduler runs each Queen's `imperialCapacity` and then the Empire's `capacitySummary` when CPU permits. A skipped Queen appears as `missing` in a fresh summary. Lost donors and unknown judgments contribute zero usable funding. Their outstanding commitments remain visible for review. A skipped summary is absent. No new Memory, room scans, orders, transfers, pledge changes or seasonal decisions are introduced.
+
+## 1B.7g — Consolidated assessment
+
+How is the Realm doing this tick? The Queen combines her six judgments into a short report. The Empress can inspect the same report for each Queen. The original reports retain the detailed evidence.
+
+```js
+global.bombus.census.queens.E24S3.assessment
+global.bombus.census.queens.E24S3.assessment.judgments
+global.bombus.census.queens.E24S3.assessment.concerns
+global.bombus.scheduler.tasks['E24S3/assessment']
+```
+
+The strongest known concern sets the overall condition. This initial policy keeps current risks distinct from hypothetical interruptions.
+
+| Status | Evidence |
+| --- | --- |
+| `critical` | Threat severity is critical. |
+| `atRisk` | The Queen is dependent or fragile, finances are strained, a serious threat exists, or current local bills and recovery have a measured shortfall. |
+| `watch` | A contact warrants attention, spending exceeds income, a hypothetical disruption exposes a weakness, or imperial pledges need review. |
+| `unknown` | Evidence is incomplete and no stronger concern is known. |
+| `stable` | All six judgments are current and complete with no concerns above. |
+
+Check `complete` alongside `status`. The `gaps` field identifies missing, stale, unknown and partial judgments. A confirmed danger remains visible during a history reset or loss of remote vision. The Queen can still report a measured `localShortfall` when other evidence limits the imperial judgment. A shortfall against the 50,000 contribution floor alone leaves the Realm's condition unchanged.
+
+The `opportunity` field summarizes the best ready project. The `building` field lists rooms with observed construction progress. An empty list means no progress was reported, while null means the work report was unavailable. A stable Queen may have a worthwhile opportunity and no active construction. Seasonal interpretation belongs to 1B.8.
+
+The Scheduler runs the assessment after imperial capacity and permits partial results when individual judgments are deferred. If the assessment itself exceeds the remaining CPU budget, it is absent for that tick. It creates no new room scans or persistent history and leaves the legacy phase, orders and spending unchanged.
+
+## 1B.8 — Seasonal assessment
+
+The Queen assesses her own season. The assessment is advisory while we compare it with the existing game behavior. The historical `phase` is displayed for comparison only. The Queen controls [all Spawn decisions](queen-governance.md#1c5--execution-and-feedback). Seasonal assessment issues no orders and reads no imperial mission labels.
+
+```js
+global.bombus.census.queens.E24S3.season
+global.bombus.census.queens.E24S3.independence.supply.economy
+global.bombus.scheduler.tasks['E24S3/season']
+Memory.census.queenObject.E24S3.season
+```
+
+### Reading the assessment
+
+- `objective` describes the accepted season. It stays with that season during a pending change or a gap in evidence.
+- `current`, `since`, `previous`, `enteredBecause` and optional `enteredRoom` describe the last accepted transition. `established` records whether this Queen has demonstrated Summer or Fall.
+- `proposed`, `proposedSince`, `requiredTicks`, `reason` and optional `room` describe the latest review. A null proposal means evidence was insufficient. The last supported season remains in effect. A null current season means no initial assessment has been accepted.
+- `tick` gives the last review tick. The live snapshot also includes `legacyPhase` and `differs` for comparison. A Queen can report Fall while the old code reports Spring. The Census carries one compact record per Queen across ticks and runtime resets.
+
+### From direct delivery to Storage
+
+Independence answers whether the Colony can sustain itself. The supply report separately describes how energy moves through the Hive. The Queen uses both answers.
+
+| `supply.economy` | What the Queen sees |
+| --- | --- |
+| `direct` | No Storage. Workers take energy from Harvester containers or collect drops when a container is missing. They deliver it where needed, build and upgrade. |
+| `transitioning` | Storage exists, but one or both specialized routes still lack evidence. Workers can keep the Hive running during the handoff. |
+| `centralized` | Collectors bring energy from a producing home source to Storage. Drones draw from that Storage to refill the Hive. Carpenters and Upgraders can also work from Storage. |
+
+Summer starts as soon as Storage is usable, even when empty. To confirm that the new routes are working, the Queen needs one producing home source with a capable Collector and a confirmed Collector deposit into the current Storage. She also needs a capable Drone and a confirmed refill from that Storage. Production and both routes need at least 100 samples each within their existing 1,500-tick histories. A direct Worker delivery, a completed Storage site or a particular energy balance cannot prove the handoff.
+
+A quiet refill interval can leave an established Queen without fresh route evidence. She holds her season unless stronger evidence warrants a change. Losing Storage and returning to direct delivery is positive evidence of rebuilding. A survival emergency still takes precedence.
+
+### How the Queen chooses
+
+1. **Winter.** A critical threat, an imminent downgrade without controller coverage or blocked Starter production in an established Realm permits an immediate change. Established Queens also watch for persistent loss of local supply without a funded Starter rebuilding it, or a shortfall for an essential replacement due within 100 ticks while finances are strained. An isolated deficit, a hypothetical interruption or a visitor alone cannot trigger Winter. A continuing serious threat delays recovery.
+2. **Spring.** A Starter working to establish missing local supply provides positive startup evidence even before the economic history fills. A complete assessment can also establish dependence or a need to rebuild supply. Direct supply keeps an independent Hive in Spring.
+3. **Summer.** A Queen in Spring starts Summer on the first review with usable Storage. The opening prompts a review even before economic history fills. Route confirmation matters for settling into Fall. For subsequent growth, the Architect must observe progress in the last 100 ticks on the relevant type in a room with an active construction rate. Initial indicators include a Spawn, Storage, Tower, Terminal, Factory, Lab, Power Spawn, a remote container, at least two open Extension sites or at least five open road sites. An independent Queen qualifies. A Queen already in Summer or Fall can also sustain a funded build during a deficit if the sole independence concern is recurring replacement cost and the measured local shortfall is zero.
+4. **Fall.** The Queen can focus on computational efficiency when centralized supply is confirmed, the Colony is independent, economic health is `balanced` or `surplus`, and significant expansion has settled. Independence covers essential infrastructure and controller upkeep. The Queen uses observed growth as a practical indicator of development priority. She does not calculate diminishing returns on every possible project. A ready investment or routine repairs alone leave her free to pursue efficiency.
+
+A deficit or strained economy pauses entry into Fall with `economyUnsettled` and resets confirmation. It does not by itself dislodge a Queen already in Fall. The accepted transition reason is `computationalEfficiency`. Neither current CPU cost nor bucket level determines eligibility.
+
+The goal in Fall is to sustain production and essential services with less CPU, leaving more available to other Queens and the Empress. Possible future work includes consolidating hauling, reusing paths, evaluating Links and spacing out reviews of stable conditions. This assessment only reports the objective. It changes no staffing, routing, building or scheduling behavior.
+
+Routine changes require current, complete evidence. Missing data preserves the last accepted season and breaks a pending transition. Confirmed emergencies and direct evidence of supply failure can still be recognized during incomplete coverage.
+
+### Confirmation timing
+
+| Transition | Minimum observed span |
+| --- | --- |
+| First supported assessment or confirmed emergency | Immediate |
+| Sustained deterioration into Winter | 50 ticks |
+| Leaving Winter | 250 ticks |
+| Spring to Summer when Storage opens | Immediate |
+| Fall to Summer or a return to rebuilding from Fall or Summer | 100 ticks |
+| Summer to Fall | 250 ticks |
+
+The Scheduler normally reviews each Queen every 25 ticks, every 50 while conserving CPU and every 100 under heavier pressure. Confirmed emergencies bypass the interval within the CPU budget. A transition occurs on the first qualifying review at or after the minimum span. A gap longer than the applicable cadence restarts confirmation. The Queen can move directly between seasons without completing a cycle.
+
+### Future Queen projects
+
+The current `growthEvidence` function interprets construction reports. If the Queen later manages sustained projects, active workforce expansion, accelerated controller progress or remote commissioning could also signal growth. A suspended proposal alone should never keep a Queen in Summer.
+
+## From awareness to action
+
+[Queen governance](queen-governance.md) documents the advisory review. The [first Bee milestone](../ROADMAP.md#the-first-bee) connects this evidence to one real Harvester replacement. The Queen remains responsible for interpreting Counselor findings.
 
 For example, Security reports the shots drawn by a returning contact. The Queen decides whether to ask the Economist about sustainable expenditure and weighs that answer against the exposure created by withholding fire. A costly encounter alone cannot declare Winter.

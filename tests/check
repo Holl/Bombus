@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run the essential Hive checks plus any suites relevant to this edit.
+set -eu
+cd "$(dirname "$0")/.."
+if [ "${1-}" = "--all" ]; then
+    exec node --test tests/*.cjs
+fi
+exec node --test tests/architecture.cjs tests/recovery.cjs tests/harvesterDecision.cjs \
+    tests/forecast.cjs tests/reserves.cjs tests/treasury.cjs tests/season.cjs \
+    tests/protections.cjs tests/scheduler.cjs "$@"

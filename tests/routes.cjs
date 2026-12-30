@@ -10,7 +10,7 @@ function fixture(role='worker', count=1) {
         const from=options.from || (role==='drone' ? 'store' : 'src');
         const map={queen:'A',tick,carriers:{},unresolved:{},
             pickups:{box:{sources:['src'],kind:'containers'}},
-            sinks:{storage:'store',refill:['spawn','tower']}};
+            sinks:{storage:options.storage || 'store',refill:['spawn','tower']}};
         if (target==='pile') map.pickups.pile={sources:['src'],kind:'drops'};
         const colony={};
         for (let i=0;i<count;i++) {
@@ -22,7 +22,7 @@ function fixture(role='worker', count=1) {
         const snapshot={logistics:map,colony};
         const report=measure(snapshot);
         assert.equal(measure(snapshot),report);
-        return report.routes[from];
+        return options.cycles ? report.collectors[0] : report.routes[from];
     };
 }
 const event=amount=>({amount,evidence:'event'});
@@ -101,4 +101,34 @@ test('both rolling windows expire samples independently',()=>{
     }
     assert.equal(r[1500].ticks,1500);
     assert.equal(r[1500].stopped,0);
+});
+
+test('only a confirmed Collector load into the current Storage proves the inbound leg',()=>{
+    for (const role of ['collector','worker','remoteWorker']) {
+        const step=fixture(role);
+        step(0,'withdraw','box');
+        step(50,'transfer','store',event(50));
+        const delivered=step(0,null,null,event(50));
+        assert.equal(delivered.collectorDeposit,role==='collector'?2:undefined);
+        assert.equal(step(0).collectorDeposit,delivered.collectorDeposit);
+        assert.equal(step(0,null,null,{}, {storage:'new'}).collectorDeposit,undefined);
+    }
+    const step=fixture('collector');
+    step(0,'pickup','pile');
+    step(50,'transfer','store',{amount:50,evidence:'cargoIncreased'});
+    assert.equal(step(0,null,null,{amount:50,evidence:'unconfirmed'}).collectorDeposit,undefined);
+});
+
+test('Collector timings require complete, uninterrupted cycles to the same Storage',()=>{
+    const step=fixture('collector');
+    step(0,'withdraw','box');
+    for (let i=0;i<2;i++) {
+        step(60,'transfer','store',event(60));
+        step(0,'moveTo','box',event(60));
+        step(0,'withdraw','box',move);
+    }
+    const cycles=step(60,'transfer','store',event(60),{cycles:true});
+    assert.equal(cycles.previous,3);
+    assert.equal(cycles.ticks,3);
+    assert.equal(step(0,null,null,event(60),{storage:'new',cycles:true}),undefined);
 });

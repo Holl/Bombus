@@ -81,11 +81,25 @@ test('depleted hive saves for 200, then creates a starter', () => {
     const room = homeRoom('A',199);
     main.loop();
     assert.equal(calls.length,0);
+    const wait=Memory.bombusGovernance.queens.A.decisions.find(d=>d.category==='workforce');
+    assert.equal(wait.decision,'deferred');
+    assert.equal(wait.evidence.cost,200);
+    assert.match(global.bombus.explain('A','workforce'),/199 energy/);
+    Memory=JSON.parse(JSON.stringify(Memory));
     room.energyAvailable = 200;
     Game.time++;
     main.loop();
     assert.deepEqual(calls[0].body,[MOVE,WORK,CARRY]);
     assert.equal(Memory.census.queenObject.A.spawnResult.code,OK);
+    assert.match(global.bombus.explain('A','workforce'),/accepted starter_A_101/);
+    const restart = global.bombus.census.queens.A.protections.findings.recovery.details;
+    assert.equal(restart.spent,200);
+    assert.equal(restart.ready,0);
+    assert.equal(restart.starterIn,9);
+    assert.match(global.bombus.protections('A'),/Starter in 9 ticks/);
+    assert.match(global.bombus.explain('A','workforce',1),/199 energy/);
+    assert.equal(global.bombus.scheduler.systems.decisions.calls,1);
+    assert.equal(Memory.census.queenObject.A.spawnAttempts,undefined);
 });
 test('high capacity collapse and simultaneous recoveries use unique names', () => {
     homeRoom('A',1300);
@@ -93,6 +107,40 @@ test('high capacity collapse and simultaneous recoveries use unique names', () =
     main.loop();
     assert.equal(new Set(calls.map(c=>c.id)).size,2);
     assert.ok(calls.every(c=>c.memory.role==='starter'));
+});
+test('an invalid governance record cannot block recovery in that Hive or another Queen',()=>{
+    homeRoom('A');
+    homeRoom('B');
+    const bad={home:'A',reign:1,policies:'bad'};
+    Memory.bombusGovernance={version:1,queens:{A:bad}};
+    main.loop();
+    assert.match(errors.shift(),/A\/governance.*Invalid policies/);
+    assert.equal(Memory.bombusGovernance.queens.A,bad);
+    assert.equal(bad.policies,'bad');
+    assert.equal(Memory.bombusGovernance.queens.B.lastSeen,100);
+    assert.deepEqual(calls.map(c=>c.memory.queen),['A','B']);
+    assert.ok(calls.every(c=>c.memory.role==='starter'));
+});
+test('the live loop restores governance after a Census reset without restoring old queues',()=>{
+    homeRoom('A');
+    Memory.census={queenObject:{A:{season:{tick:90,current:'fall',since:20,established:true}}}};
+    main.loop();
+    const a=Memory.bombusGovernance.queens.A;
+    assert.equal(a.season.current,'fall');
+    assert.equal(a.season.tick,100);
+    assert.equal(a.season.since,20);
+    assert.equal(global.bombus.scheduler.systems.governance.calls,1);
+    a.priorities.push('protectSupply');
+    Memory=JSON.parse(JSON.stringify(Memory));
+    delete Memory.census;
+    Game.time++;
+    main.loop();
+    assert.equal(global.bombus.census.queens.A.season.current,'fall');
+    assert.equal(Memory.census.queenObject.A.season.since,20);
+    assert.equal(Memory.bombusGovernance.queens.A.createdAt,100);
+    assert.deepEqual(Memory.bombusGovernance.queens.A.priorities,['protectSupply']);
+    assert.equal(Memory.census.queenObject.A.priorities,undefined);
+    assert.equal(Memory.census.queenObject.A.phase,'spring');
 });
 test('failed spawn is recorded and retried on the next tick', () => {
     const room = homeRoom();
@@ -104,16 +152,22 @@ test('failed spawn is recorded and retried on the next tick', () => {
     main.loop();
     assert.equal(calls.length,2);
     assert.equal(Memory.census.queenObject.W1N1.spawnResult.code,0);
+    const attempts=Memory.bombusGovernance.queens.W1N1.decisions.filter(d=>d.category==='workforce');
+    assert.deepEqual(attempts.map(d=>d.evidence.code),[-6,0]);
 });
 test('starter progresses to a miner then a worker', () => {
     const room = homeRoom();
     Game.creeps.first = {spawning:true,room,memory:{queen:room.name, role:'starter'}};
     main.loop();
     assert.equal(calls[0].memory.role,'harvester');
-    Game.creeps.second = {spawning:true,room,memory:calls[0].memory};
+    const g=Memory.bombusGovernance.queens.W1N1;
+    assert.equal(g.handoffs.W1N1src.path,'queen');
+    assert.match(global.bombus.explain('W1N1','handoff'),/source coverage.*accepted/);
+    Game.creeps[calls[0].id] = {spawning:true,room,memory:calls[0].memory};
     Game.time++;
     main.loop();
     assert.equal(calls[1].memory.role,'worker');
+    assert.equal(g.handoffs.W1N1src.status,'spawning');
 });
 test('reserved delivery removes the current request before a second hauler selects it', () => {
     const room = homeRoom('A',250);
@@ -185,6 +239,24 @@ test('completed site is replaced with a stocked container, then worker delivers'
     Game.time++;
     main.loop();
     assert.deepEqual(calls,['box','A']);
+});
+test('Workers seed Storage and protect refills until a Drone takes over',()=>{
+    const room=homeRoom('A',0);
+    room.storage={id:'vault',store:{energy:0,getFreeCapacity:()=>1000}};
+    const worker=require('bee.worker'), drone=require('bee.drone');
+    const hive={storage:'vault',bees:{worker:['w'],drone:['d']},thirstyStructures:[]};
+    Game.creeps.w={room,store:{energy:50},memory:{},transfer:t=>calls.push(t.id)};
+    Game.creeps.d={room,spawning:true,store:{energy:0},memory:{},withdraw:t=>calls.push('from '+t.id)};
+    worker('A',hive);
+    hive.thirstyStructures=[{id:'A',thirst:300}];
+    worker('A',hive);
+    Game.creeps.d.spawning=false;
+    worker('A',hive);
+    room.storage.store.energy=50;
+    drone('A',hive);
+    hive.thirstyStructures=[];
+    drone('A',hive);
+    assert.deepEqual(calls,['vault','A','vault','from vault']);
 });
 test('unseen remote source sends worker toward its assigned room', () => {
     global.RoomPosition = class {constructor(x,y,name){this.roomName=name;}};
@@ -373,8 +445,8 @@ test('Economist reconciles stock by resource without counting the spawn pool or 
     const inv = global.bombus.census.queens.A.inventory;
     assert.equal(inv.complete,true);
     const staffing = global.bombus.census.queens.A.staffing;
-    assert.equal(staffing.distribution.action,'restore');
-    assert.equal(staffing.distribution.options[0].cost,100);
+    assert.equal(calls[0].memory.role,'drone');
+    assert.equal(staffing.distribution.reason,'awaitSpawnConfirmation');
     assert.equal(JSON.stringify(Memory).includes('staffing'),false);
     assert.deepEqual(inv.spawn,{available:250,capacity:1300,deficit:1050});
     assert.deepEqual(inv.resources.energy,{spawn:250,storage:1000,terminal:50,container:90,
@@ -493,4 +565,24 @@ test('Logistics, the Architect and reserves share one room scan', () => {
     for(const kind of [FIND_STRUCTURES,FIND_CONSTRUCTION_SITES,FIND_DROPPED_RESOURCES]) {
         assert.equal(counts[kind],1,kind);
     }
+});
+
+test('accelerated Upgraders share one allowance and pause even while carrying energy',()=>{
+    const room=homeRoom('A');
+    room.storage={id:'s',store:{energy:200000}};
+    const hive={storage:'s',localSources:[],harvestedSources:[],bees:{upgrader:['a','b']}};
+    Memory.census={queenObject:{A:hive}};
+    for(const name of hive.bees.upgrader) Game.creeps[name]={room,memory:{accelerated:true},
+        pos:{isNearTo:()=>true},store:{energy:0,getFreeCapacity:()=>50},
+        withdraw:(s,resource,amount)=>{calls.push(amount);return OK;},
+        upgradeController:()=>{calls.push('upgrade');return OK;}};
+    const act=require('bee.upgrader'), allowance={credit:75};
+    act('A',hive,allowance);
+    assert.deepEqual(calls,[50]);
+    assert.equal(allowance.credit,25);
+    Game.creeps.a.store.energy=50;
+    act('A',hive);
+    assert.deepEqual(calls,[50]);
+    act('A',hive,allowance);
+    assert.deepEqual(calls,[50,'upgrade']);
 });

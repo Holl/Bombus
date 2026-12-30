@@ -17,7 +17,8 @@ function queen(name) {
     return {name,realm:{home:{drops:[],sources:[{id:name+'src'}],assets:[
         {id:name+'box',type:'container'}, {id:name+'tower',type:'tower',my:true}]}, remotes:{}},
         hive:{spawns:[name]}, colony:{[name]:{room:name,energy:0,role:'worker'}},
-        inventory:{tick:Game.time,rooms:{[name]:{}},salvageIds:[name+'grave'],
+        inventory:{tick:Game.time,spawn:{available:300},rooms:{[name]:{energy:{storage:700,container:0}}},
+            salvageIds:[name+'grave'],
             resources:{energy:{total:1000}},complete:true}};
 }
 test.beforeEach(()=>{
@@ -141,6 +142,31 @@ test('rolling windows expire old samples exactly and never count one tick twice'
     assert.equal(report.trends[1500].perTick.stockChange,1);
 });
 
+test('home stock separates retained energy from drops, remote stores and internal moves',()=>{
+    const home=a.inventory.rooms.A.energy;
+    a.inventory.rooms.R={energy:{container:0}};
+    a.realm.remotes.R={observation:{drops:[],assets:[],sources:[]}};
+    Game.rooms.R={getEventLog:()=>[]};
+    flows.observe(a);
+    home.storage-=50;
+    a.inventory.spawn.available+=50;
+    home.dropped=200;
+    a.inventory.rooms.R.energy.container=300;
+    const first=advance(500);
+    assert.equal(first.last.stockChange,500);
+    assert.equal(first.last.homeStockChange,0);
+    home.container+=100;
+    home.dropped-=100;
+    const second=advance();
+    assert.equal(second.last.stockChange,0);
+    assert.equal(second.last.homeStockChange,100);
+    assert.equal(second.trends[100].perTick.homeStockChange,50);
+    for (let i=0;i<100;i++) advance();
+    const report=flows.observe(a);
+    assert.equal(report.trends[100].perTick.homeStockChange,0);
+    assert.equal(report.trends[1500].perTick.homeStockChange,100/102);
+});
+
 test('decay uses opening energy per pile and exposes the remaining discrepancy',()=>{
     a.realm.home.drops=[{energy:1097},{energy:1},{energy:0}];
     flows.observe(a);
@@ -175,11 +201,18 @@ test('Economist starts projecting at 100 real intervals and removes past spawn c
     const result=forecast(a);
     assert.equal(result.rate.samples,100);
     assert.equal(result.rate.perTick,3);
+    assert.equal(result.recentRate.perTick,3);
     assert.equal(result.funding.opening,1150);
     assert.equal(result.windows[100].projectedBalance,1300);
+    logs.A=[];
+    for (let i=0;i<100;i++) a.flows=advance();
+    const paused=forecast(a);
+    assert.equal(paused.rate.perTick,1.5);
+    assert.equal(paused.recentRate.perTick,0);
     Game.time++;
     a.flows=advance();
     assert.equal(forecast(a).windows[100].projectedBalance,null);
+    assert.equal(forecast(a).recentRate.perTick,null);
 });
 test('only dedicated local and remote mining creates transport demand, using roles at harvest',()=>{
     a.colony.A.role='harvester';
@@ -200,4 +233,18 @@ test('only dedicated local and remote mining creates transport demand, using rol
     const later=advance();
     assert.deepEqual(later.trends[100].perTick.minedBySource,{});
     assert.equal(later.trends[1500].perTick.minedBySource.Asrc,8/101);
+});
+
+test('only accelerated upgrades are added back when pricing the next discretionary budget',()=>{
+    a.colony.A.accelerated=true;
+    flows.observe(a);
+    logs.A=[{objectId:'A',event:EVENT_UPGRADE_CONTROLLER,data:{energySpent:4}}];
+    assert.equal(advance(-4).trends[100].perTick.acceleratedSpent,4);
+    a.colony.A.accelerated=false;
+    logs.A=[];
+    advance();
+    logs.A=[{objectId:'A',event:EVENT_UPGRADE_CONTROLLER,data:{energySpent:1}}];
+    const report=advance(-1);
+    assert.equal(report.last.spend.upgrade,1);
+    assert.equal(report.last.acceleratedSpent,0);
 });

@@ -41,6 +41,8 @@ test('progress across simultaneous sites forecasts the whole queue, including id
     assert.equal(r.hive.remaining,1300);
     assert.equal(r.hive.byType.extension.remaining,450);
     assert.equal(r.hive.byId.one.lastWorked,19);
+    assert.equal(r.hive.byType.extension.lastWorked,19);
+    assert.equal(r.hive.byType.road.lastWorked,19);
     assert.equal(r.hive.rates[100].perTick,10);
     assert.equal(r.hive.ticksLeft,130);
     assert.equal(r.summary.finishTick,150);

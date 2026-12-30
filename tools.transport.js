@@ -25,12 +25,12 @@ function assess(snapshot) {
     const sources = {};
     for (const id in logistics.sources) {
         const route = logistics.sources[id];
-        let knownCarry = 0, mobile = 0, collector = false;
+        let knownCarry = 0, mobile = 0, inbound = false;
         const unknown = [];
         for (const name of route.haulers) {
             const bee = colony[name];
             if (bee.spawning) continue;
-            if (bee.role === 'collector') collector = true;
+            if (bee.role === 'collector' || bee.role === 'worker') inbound = true;
             const power = bee.physical && bee.physical.capabilities;
             if (!power || !Number.isFinite(power.carry) || !Number.isFinite(power.fatigueRecovery)) {
                 unknown.push(name);
@@ -41,7 +41,7 @@ function assess(snapshot) {
         }
         const availableCarry = unknown.length ? null : knownCarry;
         let destinationOpen = refillFree > 0;
-        if (!destinationOpen && collector && sinks.storage) {
+        if (!destinationOpen && inbound && sinks.storage) {
             destinationOpen = Number.isFinite(sinks.storageFree) ? sinks.storageFree > 0 : null;
         }
         const entry = sources[id] = {room:route.room, mobile, knownCarry, unknown, availableCarry, destinationOpen};

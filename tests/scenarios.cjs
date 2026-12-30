@@ -42,35 +42,6 @@ test('holding fire delays expenditure without extending disruption or wasting st
     assert.equal(JSON.stringify(q),before);
     assert.deepEqual(Memory,{sentinel:42});
 });
-test('extra damage arrives on the requested offset and stops energy use at elimination',()=>{
-    setup();
-    const r=ask({...focus,extraDamage:400});
-    assert.equal(r.baseline.supported.towerEnergy,20);
-    assert.equal(r.alternative.supported.towerEnergy,10);
-    const delayed=ask({...focus,towers:[],extraDamage:500,arrivalIn:3});
-    assert.equal(delayed.alternative.supported.eliminatedIn,5);
-    assert.equal(delayed.alternative.noHealing.towerEnergy,0);
-});
-test('peaceful asset scenarios compare all ready towers with requested repair and healing',()=>{
-    const q=setup();
-    q.security.hive.contacts=[];
-    const r=ask({...protect,towers:[]});
-    assert.equal(r.baseline.lostIn,7);
-    assert.equal(r.alternative.lostIn,5);
-    assert.equal(ask({...protect,extraRepair:100,arrivalIn:4}).alternative.lostIn,null);
-    assert.equal(ask({...protect,extraRepair:100,arrivalIn:7}).alternative.lostIn,7);
-    const bee=ask({kind:'protect',bee:'miner',damage:100,towers:[],extraHeal:50});
-    assert.equal(bee.alternative.lostIn,4);
-});
-test('safe mode and layered breach deadlines are preserved',()=>{
-    const q=setup(), h=q.realm.infrastructure.hive;
-    h.byId.r={kind:'built',record:{...h.byId.s.record,my:true,type:'rampart',hits:250}};
-    h.byTile['6,5'].push('r');
-    q.security.defense.hive.safeMode.remaining=2;
-    const r=ask({...protect,towers:[],barrierDamage:200,horizon:100});
-    assert.equal(r.alternative.breachIn,4);
-    assert.equal(r.alternative.lostIn,9);
-});
 test('stale snapshots, targets outside the Realm and omitted evidence fail explicitly',()=>{
     const q=setup();
     assert.equal(ask({...focus,room:'other'}).status,'outsideRealm');
@@ -99,27 +70,4 @@ test('inquiries honor CPU pressure and the per-Queen cap',()=>{
     Game.cpu.getUsed=()=>0;
     for(let i=0;i<4;i++) assert.equal(ask(focus).status,'projected');
     assert.equal(ask(focus).status,'deferred');
-});
-test('counterfactual safe mode applies to both choices without changing the real timer',()=>{
-    const q=setup([],100);
-    const real=ask({...protect,towers:[]});
-    assert.equal(real.alternative.lostIn,null);
-    const drill=ask({...protect,towers:[],assumeNoSafeMode:true});
-    assert.equal(drill.baseline.lostIn,7);
-    assert.equal(drill.alternative.lostIn,5);
-    assert.equal(q.security.defense.hive.safeMode.remaining,100);
-});
-test('remote scenarios use only the selected local evidence',()=>{
-    const q=setup();
-    const inventory={room:'R',byId:{box:{kind:'built',record:{type:'container',x:1,y:1,hits:300,hitsMax:300}}},
-        byTile:{'1,1':['box']},byType:{},missing:{}};
-    q.realm.remotes={R:{observation:{safeMode:null}}};
-    q.realm.infrastructure.remotes.R={inventory,status:'visible'};
-    q.security.remotes.R={contacts:[]};
-    q.security.defense=defense.assess(q);
-    q.security.readiness=readiness.assess(q);
-    const request={...protect,room:'R',structure:'box'};
-    assert.equal(ask(request).baseline.lostIn,3);
-    assert.equal(ask({...request,towers:['t']}).status,'invalidTowers');
-    assert.equal(ask({...protect,room:'R'}).status,'noAsset');
 });

@@ -1,9 +1,10 @@
+const workOrders = require('tools.workOrders');
 const activity = require('tools.activity');
 var db = require('tools.debug');
 var common = require('tools.commonFunctions');
 
 module.exports = {
-	starterMining(beeName){
+	starterMining(beeName,queen){
         var bee = Game.creeps[beeName];
         if (bee.spawning) return;
         if (bee.store.getFreeCapacity(RESOURCE_ENERGY)) {
@@ -12,6 +13,10 @@ module.exports = {
             if (!source) activity.wait(bee, 'noActiveSource');
             if (source && activity.act(bee, 'harvest', source) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', source);
         } else {
+            if (queen?.workOrders) {
+                if (!workOrders.deliver(bee,queen.workOrders,true)) common.upgradeController(bee);
+                return;
+            }
             const target = bee.pos.findClosestByRange(FIND_MY_STRUCTURES, {
                 filter: s => (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION)
                     && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0
@@ -64,7 +69,16 @@ module.exports = {
         if (!drop) activity.wait(bee, 'noPickupEnergy');
         if (drop && activity.act(bee, 'pickup', drop) === ERR_NOT_IN_RANGE) activity.act(bee, 'moveTo', drop);
     },
+    deposit(bee, storage) {
+        if (!storage || !storage.store.getFreeCapacity(RESOURCE_ENERGY)) return false;
+        delete bee.memory.deliveryTargetID;
+        if (activity.act(bee, 'transfer', storage, RESOURCE_ENERGY) === ERR_NOT_IN_RANGE) {
+            activity.act(bee, 'moveTo', storage);
+        }
+        return true;
+    },
     deliver(bee, queen) {
+        if (queen.workOrders) return workOrders.deliver(bee,queen.workOrders);
         let target = bee.memory.deliveryTargetID && Game.getObjectById(bee.memory.deliveryTargetID);
         if (!target || !target.my || !target.store ||
             ![STRUCTURE_SPAWN, STRUCTURE_EXTENSION, STRUCTURE_TOWER].includes(target.structureType) ||
@@ -87,6 +101,7 @@ module.exports = {
         return true;
     },
     buildSite(bee, queen) {
+        if (queen.workOrders) return workOrders.work(bee,queen.workOrders);
         let site = bee.memory.constructionId && Game.getObjectById(bee.memory.constructionId);
         if (!site || !site.progressTotal) {
             delete bee.memory.constructionId;

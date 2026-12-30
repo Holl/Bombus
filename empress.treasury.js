@@ -1,4 +1,4 @@
-// A read-only energy report. All amounts remain at their Queen of origin.
+// All balances stay at the donor Hive. Reports never mutate the ledger.
 const contribution = require('queen.contribution');
 const horizon = 1500;
 const units = n => Number.isSafeInteger(n) && n >= 0;
@@ -63,4 +63,30 @@ function summarize(census, empire, records) {
     return {tick, horizon, totals, byQueen, missing, review, invalid};
 }
 
-module.exports = {summarize};
+// Keep the ledger and the final operational assessment distinct. Include
+// unresolved donors even when a Queen has disappeared or missed this tick.
+function summarizeCapacity({tick,treasury,queens}) {
+    if (treasury.tick !== tick) return null;
+    const totals = {offer:0,confirmedFree:0,committed:treasury.totals.committed,
+        allocated:treasury.totals.allocated,unallocated:treasury.totals.unallocated};
+    const byQueen = Object.create(null), missing = [], review = [], spareSpawns = [];
+    for (const name in treasury.byQueen) {
+        const ledger = treasury.byQueen[name];
+        const entry = queens[name] && queens[name].imperialCapacity;
+        const current = entry && entry.tick === tick;
+        const known = current && entry.status !== 'unknown';
+        if (!known) missing.push(name);
+        if (ledger.review || ledger.invalid.length || (ledger.committed && !known) ||
+            (current && entry.review)) review.push(name);
+        byQueen[name] = {status:current ? entry.status : 'missing',committed:ledger.committed,
+            localShortfall:current ? entry.localShortfall : null,
+            offer:known ? entry.offer : 0,confirmedFree:known ? entry.confirmedFree : 0};
+        if (!known) continue;
+        totals.offer += entry.offer;
+        totals.confirmedFree += entry.confirmedFree;
+        if (entry.spareSpawn) spareSpawns.push(name);
+    }
+    return {tick,totals,byQueen,missing,review,spareSpawns,invalid:treasury.invalid};
+}
+
+module.exports = {summarize,summarizeCapacity,readLedger};

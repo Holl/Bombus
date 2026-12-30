@@ -58,12 +58,19 @@ function observe(s, last, now, result) {
             s.tripEnergy += trip.load;
             s.outbound += trip.finished - trip.start;
             s.returning += tick - trip.finished;
+            // Keep only this Collector's last two complete Storage cycles.
+            // Other haulers and direct refills cannot establish her speed.
+            if (trip.storage && trip.storage === now.vault) {
+                now.cycles = {tick, ticks:tick-trip.start, previous:last.cycles?.ticks,
+                    previousTick:last.cycles?.tick};
+            }
         }
         return {start:tick, load:amount, delivered:0, wait:0};
     }
     if (amount > 0 && evidence === 'event' && (end === 'storage' || end === 'refill')) {
         if (!trip || trip.finished !== undefined || delta !== -amount) return;
         s[end] += amount;
+        if (last.storage && amount === trip.load) trip.storage = last.storage;
         trip.delivered += amount;
         if (!now.energy && trip.delivered === trip.load) trip.finished = tick;
         return trip;
@@ -108,27 +115,49 @@ function measure(snapshot) {
     if (current.has(queen)) return current.get(queen).report;
     const prior = previous.get(queen) || {bees:{}, histories:{}};
     const bees = Object.create(null), histories = {}, samples = {};
-    const report = {tick, routes:{}};
+    const report = {tick, routes:{}, collectors:Object.create(null)};
     for (const name in map.carriers) {
         const carrier = map.carriers[name];
         const {role, from, energy} = carrier;
-        const {activity, physical, remoteRoom} = snapshot.colony[name];
+        const {id, activity, physical, remoteRoom} = snapshot.colony[name];
         if (!from || carrier.spawning || !activity || !Number.isFinite(energy)) continue;
         const last = prior.bees[name];
         const result = activity.previous;
-        const continuous = last && last.from === from && last.role === role &&
+        const continuous = last && last.id === id && last.from === from && last.role === role &&
             last.remoteRoom === remoteRoom && result && result.tick === tick - 1;
         const issue = map.unresolved[name];
         if (issue && !(continuous && issue.reason === 'unseen')) continue;
-        const now = bees[name] = {role, from, energy, remoteRoom,
+        const now = bees[name] = {id, role, from, energy, remoteRoom,
             capacity:physical && physical.capabilities.carry, end:endpoint(map, carrier, activity)};
+        if (role === 'collector') {
+            now.vault = map.sinks.storage;
+            if (now.end === 'storage') now.storage = activity.target;
+            if (continuous && last.vault === now.vault && last.capacity === now.capacity) {
+                now.cycles = last.cycles;
+            }
+        }
         if (!continuous) continue;
-        const s = samples[from] || (samples[from] = sample());
+        if (!samples[from]) {
+            samples[from] = sample();
+            histories[from] = prior.histories[from] || {ring:[], count:0};
+        }
+        const s = samples[from];
+        const before = s.storage;
         now.trip = observe(s, last, now, result);
+        if (now.cycles) report.collectors[name] = now.cycles;
+        // Keep the endpoint of the last proven Collector delivery separately
+        // from source totals, which can include Workers or a previous Storage.
+        if (last.storage && s.storage > before) {
+            histories[from].collectorDeposit = {storage:last.storage,tick:result.tick};
+        }
     }
     for (const id in samples) {
-        const history = histories[id] = prior.histories[id] || {ring:[], count:0};
-        report.routes[id] = append(history, samples[id]);
+        const history = histories[id];
+        const route = report.routes[id] = append(history, samples[id]);
+        const deposit = history.collectorDeposit;
+        if (deposit && deposit.storage === map.sinks.storage && tick - deposit.tick <= 1500) {
+            route.collectorDeposit = deposit.tick;
+        }
     }
     current.set(queen, {bees, histories, report});
     return report;

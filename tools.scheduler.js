@@ -1,11 +1,11 @@
 // Intervals in ticks. Null defers routine work until the reserve recovers.
 // The last column caps total CPU admitted for optional work, including core costs.
 const policy = [
-    {mode:'abundant',   floor:9000, empress:1,    economist:1, workforce:1, logistics:1,  lifecycle:1,   activity:1,    budget:1.5},
-    {mode:'healthy',    floor:7000, empress:10,   economist:1, workforce:1, logistics:1,  lifecycle:5,   activity:1,    budget:1},
-    {mode:'conserving', floor:4000, empress:50,   economist:1, workforce:1, logistics:1,  lifecycle:25,  activity:1,    budget:0.90},
-    {mode:'restricted', floor:1000, empress:100,  economist:10, workforce:10, logistics:10, lifecycle:50,  activity:1,    budget:0.80},
-    {mode:'critical',   floor:0,    empress:null, economist:25, workforce:25, logistics:25, lifecycle:100, activity:null, budget:0.70}
+    {mode:'abundant',   floor:9000, empress:1,    economist:1, workforce:1, logistics:1,  lifecycle:1,   season:25,  activity:1,    budget:1.5},
+    {mode:'healthy',    floor:7000, empress:10,   economist:1, workforce:1, logistics:1,  lifecycle:5,   season:25,  activity:1,    budget:1},
+    {mode:'conserving', floor:4000, empress:50,   economist:1, workforce:1, logistics:1,  lifecycle:25,  season:50,  activity:1,    budget:0.90},
+    {mode:'restricted', floor:1000, empress:100,  economist:10, workforce:10, logistics:10, lifecycle:50,  season:100, activity:1,    budget:0.80},
+    {mode:'critical',   floor:0,    empress:null, economist:25, workforce:25, logistics:25, lifecycle:100, season:100, activity:null, budget:0.70}
 ];
 
 const alpha = 0.1; // Newest sample weight in each exponential moving average.
@@ -84,7 +84,10 @@ function run(task, owner, action, {urgent = false, ready = true} = {}) {
     if (!state) return ready && action();
     const key = owner ? owner + '/' + task : task;
     // Advisory tasks depend on fresh reports, including retries.
-    const interval = ['infrastructure','defensiveCapabilities','readiness','sustain','survival','exposure','maintenance','construction','availability','investments','routes','transport','diagnosis','staffing','forecast','reserve','treasury'].includes(task) ? 1 : state.row[task];
+    const interval = ['infrastructure','defensiveCapabilities','readiness','sustain','survival','exposure',
+        'maintenance','construction','availability','investments','routes','transport','diagnosis','staffing',
+        'forecast','reserve','treasury','independence','economicHealth','resilience','threatSeverity',
+        'developmentPotential','imperialCapacity','assessment','concerns','contention','protections','deliberation','capacitySummary'].includes(task) ? 1 : state.row[task];
     if (interval === undefined) throw new Error('Unknown scheduled task ' + task);
     const old = history.get(key) || {};
     const age = old.tick === undefined ? null : Game.time - old.tick;
@@ -145,4 +148,6 @@ function finish() {
     return report;
 }
 
-module.exports = {begin, measure, run, afterCore, drain, finish};
+const lifecycleInterval = () => state ? state.row.lifecycle : policy[0].lifecycle;
+const seasonInterval = () => state ? state.row.season : policy[0].season;
+module.exports = {begin, measure, run, afterCore, drain, finish, seasonInterval, lifecycleInterval};

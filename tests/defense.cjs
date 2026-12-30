@@ -134,3 +134,129 @@ test('readiness preserves unknown vision and distinguishes a visible room withou
     assert.deepEqual(r.hive.battery.stages,[]);
     assert.equal(r.hive.battery.energy,0);
 });
+
+const severity = require('queen.threatSeverity');
+const safeguards = require('queen.protections');
+const {commands} = require('empress.dispatches');
+function realm(records,contacts=[]) {
+    const q = fixture(records);
+    q.name = 'A';
+    q.hive = {spawns:['one']};
+    q.security.hive = {status:contacts.length?'present':'clear',contacts,tactics:[]};
+    q.security.readiness = review(q);
+    q.security.sustain = {tick:42,horizon:25,hive:{},remotes:{}};
+    q.security.exposure = {tick:42,hive:{structures:{},unassessed:[],unlocated:[]},remotes:{}};
+    q.security.survival = {tick:42,horizon:25,hive:{structures:{},bees:{}},remotes:{}};
+    q.economicHealth = {tick:42,status:'surplus'};
+    q.priorityCandidates = {tick:42,queen:'A',items:[]};
+    return q;
+}
+function protect(q) {
+    q.threatSeverity=severity.assess(q,42);
+    return safeguards.assess(q,42).findings.security;
+}
+const invader = {id:'red',x:8,y:5,capabilities:{attack:30}};
+const signal = {type:'possibleTowerDrain',id:'red',last:42,confidence:'moderate',
+    energy:80,returns:2,healthierReturns:2};
+
+test('a passing Scout and peaceful low-level Hive do not manufacture military emergencies',()=>{
+    const q=realm({a:tower(100)},[{...invader,capabilities:{}}]);
+    const f=protect(q);
+    assert.equal(f.status,'secure');
+    assert.equal(f.details.rooms.A.protectResponse,false);
+    assert.equal(f.details.rooms.A.refill,undefined);
+    assert.equal(protect(realm({})).status,'unknown');
+    assert.equal(protect(realm({a:tower(5)})).status,'strained');
+});
+
+test('full volleys account for each Tower, stranded energy and the actual focus horizon',()=>{
+    const q=realm({a:tower(19),b:tower(600),c:tower(0),d:{...tower(500),active:false}},[invader]);
+    q.reserve={tick:42,movable:100};
+    const f=protect(q);
+    const a=f.details.rooms.A;
+    assert.equal(a.ready,2);
+    assert.equal(a.fullVolleyTicks,1);
+    assert.equal(a.restoreEnergy,10);
+    assert.equal(a.refill,231);
+    assert.equal(a.refillGap,131);
+    assert.equal(a.firstRefillIn,1);
+    q.reserve.tick--;
+    assert.equal(protect(q).details.rooms.A.refillGap,undefined);
+});
+
+test('a healed border return warrants fire review without inventing an attack or charging costs twice',()=>{
+    const q=realm({a:tower(20)});
+    q.security.hive.tactics=[signal];
+    q.security.hive.recent=[{id:'red',effectiveness:{lastReturn:{tick:42,retainedLoss:0}}}];
+    q.security.hive.engagement={first:20,last:41,totals:{attackEnergy:120},perElapsedTick:6};
+    const f=protect(q), a=f.details.rooms.A;
+    assert.equal(f.status,'strained');
+    assert.equal(a.reviewFire,true);
+    assert.equal(a.protectResponse,false);
+    assert.equal(a.drains[0].energy,80);
+    assert.equal(a.drains[0].retainedLoss,0);
+    assert.equal(a.spending.attackEnergy,120);
+    q.economicHealth.status='deficit';
+    const pressured=protect(q);
+    assert.equal(pressured.status,'atRisk');
+    assert.equal(pressured.details.rooms.A.refill,undefined);
+    assert.equal(pressured.details.rooms.A.protectResponse,false);
+});
+
+test('diversion and imminent Spawn loss can require simultaneous readiness and fire review',()=>{
+    const q=realm({a:tower(100)},[invader]);
+    q.security.hive.tactics=[signal];
+    q.security.sustain.hive.red={status:'projected',supported:{outcome:'holding'}};
+    q.security.survival.hive.structures.s={type:'spawn',scenarios:[{status:'projected',
+        unassisted:{lostIn:5},supported:{lostIn:null}}]};
+    const before=JSON.stringify(q.security);
+    const f=protect(q), a=f.details.rooms.A;
+    assert.equal(f.status,'atRisk');
+    assert.equal(a.protectResponse,true);
+    assert.equal(a.reviewFire,true);
+    assert.equal(a.drains[0].outcome,'holding');
+    assert.equal(a.first.inTicks,5);
+    assert.equal(a.first.supportModeled,true);
+    assert.equal(JSON.stringify(q.security),before);
+    global.Game={time:42};
+    global.Memory={};
+    q.protections=safeguards.assess(q,42);
+    global.bombus={census:{tick:42,queens:{A:q}}};
+    assert.match(commands.protections('A'),/Preserve defensive response[\s\S]*avoided within forecast[\s\S]*Review Tower fire/);
+    assert.deepEqual(Memory,{});
+    q.security.survival.hive.structures.s.scenarios[0].supported=null;
+    assert.equal(protect(q).details.rooms.A.first.supportModeled,false);
+});
+
+test('remotes do not borrow Hive Towers and unseen rooms prevent an all-clear',()=>{
+    const q=realm({a:tower(500)});
+    q.realm.infrastructure.remotes.R={status:'visible',inventory:inventory('R',{})};
+    q.realm.remotes.R={observation:{}};
+    q.security.remotes.R={status:'present',contacts:[invader],tactics:[]};
+    q.security.readiness=review(q);
+    const f=protect(q);
+    assert.equal(f.details.rooms.A.ready,1);
+    assert.equal(f.details.rooms.R.ready,0);
+    assert.equal(f.details.rooms.R.protectResponse,true);
+    assert.equal(f.details.rooms.A.protectResponse,false);
+    q.security.remotes.R={status:'unknown',contacts:[]};
+    assert.equal(protect(q).status,'unknown');
+});
+
+test('expired Tower reports cannot certify readiness or erase a current threat',()=>{
+    const q=realm({a:tower(100)});
+    q.security.readiness.tick--;
+    assert.equal(protect(q).status,'unknown');
+    q.security.hive.tactics=[{type:'harassment',id:'red'}];
+    assert.equal(protect(q).status,'atRisk');
+    assert.equal(protect(q).details.rooms.A.ready,undefined);
+});
+
+test('a single remaining full volley warns in peace without demanding a sustained barrage',()=>{
+    const f=protect(realm({a:tower(10),b:tower(500)}));
+    assert.equal(f.status,'strained');
+    assert.equal(f.details.rooms.A.fullVolleyTicks,1);
+    assert.equal(f.details.rooms.A.lastTowerTicks,50);
+    assert.equal(f.details.rooms.A.refill,undefined);
+    assert.ok(f.evidence[0].reasons.includes('lastFullVolley'));
+});

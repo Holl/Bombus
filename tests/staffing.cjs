@@ -112,3 +112,51 @@ test('retirement advice waits for the forecast horizon, with separate Drone cove
     assert.equal(r.distribution.options[0].totalCarry,100);
     assert.equal(r.sources.s.team.carry,150);
 });
+
+test('the Queen retires only an empty surplus Worker on a proven local Collector route',()=>{
+    const {review}=require('queen.retirement');
+    const {capture,explain}=require('queen.decisions');
+    const tick=401;
+    Object.assign(global,{ENERGY_REGEN_TIME:300,OK:0});
+    function run(change=()=>{}) {
+        const record={home:'A',status:'active',lastSeen:tick,reign:1,decisions:[],policies:{}};
+        global.Memory={bombusGovernance:{version:1,queens:{A:record}}};
+        const calls=[];
+        const live={id:'w',my:true,memory:{queen:'A',source:'s',role:'worker'},
+            store:{getUsedCapacity:()=>0},suicide(){calls.push('w');return OK;}};
+        global.Game={time:tick,creeps:{w:live}};
+        const bee=role=>({role,room:'A',ttl:500,physical:{hits:300,hitsMax:300,
+            capabilities:{carry:300,fatigueRecovery:12,upgrade:1}}});
+        const room={storage:'vault',recovering:false,bees:{worker:['w']}};
+        const q={name:'A',season:{current:'summer'},realm:{home:{controllerOwned:true,lastSeen:tick,
+            storage:'vault',storedEnergy:500,downgrade:10000,hostiles:[],sources:[{id:'s',capacity:3000}]}},
+            colony:{w:{...bee('worker'),id:'w',source:'s',energy:0,activity:{type:'travelling'}},
+                c:{...bee('collector'),source:'s'},d:bee('drone'),h:bee('harvester'),u:bee('upgrader')},
+            logistics:{tick,sinks:{storage:'vault',storageFree:1000,drones:['d'],upgraders:['u']},
+                sources:{s:{room:'A',state:'container',drops:[],shared:[],removedContainers:[],
+                    pickupEnergy:100,harvesters:['h'],positions:{h:'onContainer'},haulers:['w','c']}},
+                performance:{tick,collectors:{c:{tick:395,ticks:24,previous:26,previousTick:371}}},
+                transport:{tick,sources:{s:{100:{samples:100,routeTicks:100,minedPerTick:10}}}}},
+            activity:{tick},lifecycle:{tick},protections:{tick,emergencies:[]},
+            staffing:{tick,sources:{s:{team:{pending:0,missing:[]},diagnosis:'keepingUp',action:'hold'}}}};
+        change(q,live,record,room);
+        review(record,q,room,tick);
+        review(record,q,room,tick);
+        capture(record,q,room,tick);
+        return calls;
+    }
+    assert.deepEqual(run(),['w']);
+    assert.match(explain('A','retirement'),/retired w.*11.5.*10.0/);
+    for (const change of [
+        q=>q.colony.c.physical.capabilities.carry=200,
+        q=>q.colony.c.ttl=80, q=>q.colony.c.spawning=true, q=>q.colony.c.source='other',
+        q=>q.colony.c.role='worker', q=>q.colony.d.physical.hits=100, q=>q.colony.u.accelerated=true,
+        q=>q.colony.w.role='drone', q=>q.colony.w.energy=1, q=>q.colony.w.deliveryTarget='spawn',
+        q=>q.colony.w.activity.type='collecting', (q,live)=>live.store.getUsedCapacity=()=>10,
+        q=>q.logistics.performance.tick--, q=>q.logistics.sources.s.drops.push('pile'),
+        q=>q.logistics.performance.collectors.c.previous=40,
+        q=>q.logistics.performance.collectors.c.previousTick=0,
+        q=>q.realm.home.hostiles.push('enemy'), q=>q.realm.home.storage=false,
+        (q,l,r)=>r.lastRetirement=tick-1, (q,l,r,room)=>room.recovering=true
+    ]) assert.deepEqual(run(change),[],String(change));
+});

@@ -100,4 +100,32 @@ function assess({security, realm, composition, colony}) {
     return report;
 }
 
-module.exports = {assess};
+// Reuse independent structure forecasts. Withholding all Tower support is
+// a stress test, never an assertion that routine work will use every Tower.
+function diversionRisk(q,items,current,room) {
+    const defense = current(q.security && q.security.defense);
+    const survival = current(q.security && q.security.survival);
+    const local = defense && (room === q.name ? defense.hive :
+        defense.remotes[room] && defense.remotes[room].capabilities);
+    const forecast = survival && (room === q.name ? survival.hive :
+        survival.remotes[room] && survival.remotes[room].forecast);
+    if (!local || !local.towers.complete) return null;
+    const {ready,fullVolleyTicks} = local.towers;
+    if (!ready) return {status:'unknown',reason:'noReadyTowers',ready};
+    if (!forecast) return {status:'unknown',reason:'noSurvivalComparison',ready,fullVolleyTicks};
+    let first = null;
+    for (const id in forecast.structures) {
+        for (const test of forecast.structures[id].scenarios) {
+            if (test.status !== 'projected' || !test.supported) continue;
+            for (const event of ['breachIn','lostIn']) {
+                const without = test.unassisted[event], supported = test.supported[event];
+                if (!Number.isFinite(without) || !(supported === null || supported > without)) continue;
+                if (!first || without < first.without) first = {id,event,without,supported};
+            }
+        }
+    }
+    return {status:first ? 'atRisk' : 'unknown',reason:first ? 'towerSupportDelaysLoss' : 'noProvenSpareActions',
+        ready,fullVolleyTicks,horizon:survival.horizon,first};
+}
+
+module.exports = {assess,diversionRisk};

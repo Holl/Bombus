@@ -12,12 +12,52 @@ module.exports = function(spawnName, roleName, creepLevel, queenName, metaData){
     Memory.census.queenObject[queenName].spawnResult = {
         role: roleName, level: creepLevel, code: result
     };
+    // Later fallback attempts may overwrite spawnResult. Keep each outcome
+    // on this tick's snapshot only, without changing the Bee's Memory.
+    const census = global.bombus && global.bombus.census;
+    const q = census && census.tick === Game.time && census.queens[queenName];
+    if (q) {
+        const attempts = q.spawnAttempts || (q.spawnAttempts = []);
+        attempts.push({spawn:spawnName,role:roleName,level:creepLevel,code:result,cost,
+            parts:body && body.length,
+            energy:q.realm.home.energyNow,name:result === OK ? name : undefined,
+            source:memory.source && (memory.source.id || memory.source),
+            target:memory.targetRoom || memory.remoteRoom,swarm:memory.swarmName});
+    }
     return result === OK;
+};
+
+// Quote an existing recipe without making a staffing decision or game call.
+module.exports.quote = function(role, level) {
+    const body = getBody(role, level);
+    if (!body || !body.length) return null;
+    const cost = body.reduce((sum,part) => sum + BODYPART_COST[part],0);
+    return {level,cost,spawnTicks:body.length * CREEP_SPAWN_TIME,
+        ...(role === 'upgrader' ? {work:body.filter(part=>part === WORK).length} : {})};
 };
 
 // Recovery planning and the emergency spawn gate use the actual body recipes.
 module.exports.minimumCost = function(role) {
     return getBody(role, 1).reduce((sum, part) => sum + BODYPART_COST[part], 0);
+};
+
+module.exports.minimumParts = function(role) {
+    return getBody(role, 1).length;
+};
+
+// Quote a like-for-like local Harvester without invoking the live spawner.
+module.exports.harvesterRecipe = function(design) {
+    if (!design || !design.parts) return null;
+    for (let level = 1; level <= 4; level++) {
+        const body = getBody_Harvester(level);
+        const work = body.filter(part => part === WORK).length;
+        const moves = body.length - work;
+        if (design.parts[WORK] !== work || design.parts[MOVE] !== moves) continue;
+        const cost = work * BODYPART_COST[WORK] + moves * BODYPART_COST[MOVE];
+        const spawnTicks = body.length * CREEP_SPAWN_TIME;
+        if (cost === design.cost && spawnTicks === design.spawnTicks) return {level,cost,spawnTicks,work,moves};
+    }
+    return null;
 };
 
 // Read the same body recipes as the live spawner without issuing an order.

@@ -81,4 +81,79 @@ function inventory(snapshot, tick) {
         complete:!missingCargo.length && !Object.keys(excludedRooms).length};
 }
 
-module.exports = {inventory};
+// Use the Architect's net investment margin. It already protects the
+// replacement queue, repairs, construction, refills, reserves and pledges.
+function fundingCapacity(q,items,current) {
+    const plan = current(q.investments);
+    const f = plan && plan.funding;
+    const capacity = current(q.imperialCapacity);
+    const economy = current(q.economicHealth);
+    const baseline = current(q.resilience);
+    const gapIn = baseline && baseline.baseline && baseline.baseline.firstGapIn;
+    const unpriced = [];
+    const replacements = new Set();
+    let extra = 0;
+    for (const p of items) {
+        if (p.category === 'development') {
+            const d = current(q.developmentPotential);
+            const best = d && d.status === 'ready' && d.best;
+            if (best && best.room === p.subject.room && (best.source || null) === (p.subject.source || null) &&
+                p.reasons.includes(best.type + 'Opportunity') && Number.isSafeInteger(best.energy) && best.energy >= 0) {
+                extra += best.energy;
+            } else unpriced.push(p.id);
+        } else if (p.objective === 'preserveEssentialService') {
+            replacements.add(p.subject.bee);
+        } else if (!['restoreProtectedReserves','sustainOperatingBudget','secureImperialPledges',
+            'preserveEssentialInfrastructure'].includes(p.objective)) {
+            // No proposed body, defensive action or controller allocation yet.
+            unpriced.push(p.id);
+        }
+    }
+    // Only compare jobs due now with the immediately usable energy pool.
+    // Their costs are already part of homeObligations.
+    let dueNow = 0;
+    const forecast = current(q.forecast);
+    if (forecast && replacements.size) {
+        for (const job of forecast.deadlines) {
+            if (!replacements.delete(job.name)) continue;
+            if (job.dueIn === 0) dueNow += job.cost;
+            if (!replacements.size) break;
+        }
+    }
+    const inventory = current(q.inventory);
+    const ready = inventory && inventory.spawn && inventory.spawn.available;
+    const refill = Number.isFinite(ready) ? Math.max(0,dueNow - ready) : null;
+    const known = f && Number.isFinite(f.margin) && [f.eligible,f.protectedReserve,f.homeObligations,
+        f.committed,f.remoteWork,f.remoteRepairs,f.rampartSurvival].every(Number.isFinite);
+    const after = known ? f.margin - extra : null;
+    // The investment margin caps movable energy and can floor a deficit at
+    // zero. Recover the signed stock balance separately, never sum the gaps.
+    const balance = known ? f.eligible - f.protectedReserve - f.homeObligations - f.committed -
+        f.remoteWork - f.remoteRepairs - f.rampartSurvival - (f.optionalWork || 0) - extra : null;
+    const backing = capacity && capacity.backingGap;
+    const funding = economy && economy.funding;
+    const projected = funding && funding.projected;
+    const windows = [100,500,1500];
+    const firstWindow = projected && windows.find(n => Number.isFinite(projected[n]) && projected[n] < extra);
+    const facts = {extra,unpriced,after,balance,dueNow,refill,belowTargetAt:firstWindow || null,margin:known ? f.margin : null,
+        backingGap:Number.isFinite(backing) ? backing : null,
+        unfundedIn:Number.isFinite(gapIn) ? gapIn : null,
+        belowTargetIn:funding && Number.isFinite(funding.firstDeadlineGapIn) ? funding.firstDeadlineGapIn : null};
+    function answer(status,reason) { return {status,reason,...facts}; }
+    if (refill > 0) return answer('shortfall','spawnRefillNeededNow');
+    if (facts.unfundedIn !== null) return answer('shortfall','scheduledCostsUnfunded');
+    if (backing > 0) return answer('shortfall','pledgeBackingGap');
+    if (known && balance < 0) return answer('shortfall','protectedStockShortfall');
+    if (known && after < 0) return answer('shortfall','insufficientMovableEnergy');
+    if (facts.belowTargetIn !== null) return answer('atRisk','replacementCutsIntoReserve');
+    if (firstWindow) return answer('atRisk','projectedReserveGap');
+    if (replacements.size || (dueNow > 0 && refill === null) || !known ||
+        !projected || !windows.every(n => Number.isFinite(projected[n])) ||
+        funding.firstDeadlineGapIn !== null || !baseline || !baseline.baseline || gapIn !== null ||
+        (f.committed > 0 && !Number.isFinite(backing))) return answer('unknown','incompleteFunding');
+    if (f.holds && f.holds.includes('spawnPending')) return answer('unknown','pendingSpawnCost');
+    if (unpriced.length) return answer('unknown','unpricedOptions');
+    return answer('covered','withinCurrentMargin');
+}
+
+module.exports = {inventory,fundingCapacity};
